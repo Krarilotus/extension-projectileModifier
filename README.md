@@ -629,11 +629,12 @@ and also when this module does not hook it. `build(original)` returns the
 address of their code; it keeps every register and ends in `jmp original`.
 Improved Siegeengines' oil uses it.
 
-Improved Siegeengines also reads the start of the native targeting function and
-patches inside the siege aim function, both of which this module redirects at
-their start when a native shooter has `range`/`interval` settings or any unit
-has accuracy settings. Its scan then fails if it loads after this module, even
-without custom graphics; loaded first, it works.
+This module redirects the first bytes of the native targeting and siege aim
+functions when a native shooter has `range`/`interval` settings or any unit has
+accuracy settings. Improved Siegeengines 1.0.36 finds both functions past those
+bytes. With `threat_priority` this module also redirects the targeting
+function's range table read; `modules['custom-projectiles']:nativeRangeTable()`
+then returns the game's table (otherwise nil), which Improved Siegeengines reads.
 
 Multiplayer peers need identical versions and settings. Scheduling and random
 state are deterministic, but live multiplayer, recorder integration, visibility

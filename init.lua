@@ -386,6 +386,7 @@ local data_addr = nil
 local volley_addr = nil
 local apply_unit
 local installed = false
+local native_range_table
 local persistent
 local release_cycles
 local variant_by_id = {}
@@ -475,6 +476,7 @@ local function install(config)
         end) then has_manual_range = true end
     end
     local native = resolve(cadence.required(config), config, has_priorities)
+    native_range_table = native.nativeRangeTable
     MAX_UNITS = native.capacity
     layout(profile_count, next(config.projectiles or {})~=nil or has_decorations, has_decorations, has_priorities, has_ammo_rules)
     local native_decorations = has_decorations and decorations.resolve(native.locate, native.sharedSite)
@@ -1203,6 +1205,13 @@ namespace.hookEntityUpdate = function(self, build)
     original = original or assemble_blob(require('sprite_runtime').update_original, {ENTITYRESUME = site + 6})
     local handler = build(original)
     core.writeCode(site, {0xE9, core.itob(core.getRelativeAddress(site, handler, -5)), 0x90})
+end
+
+-- The game's projectile range table while this module redirects the
+-- instruction in acquireShootTarget that reads it (threat_priority settings);
+-- nil otherwise, and that instruction is the game's own.
+namespace.nativeRangeTable = function(self)
+    return native_range_table
 end
 
 namespace.apply = function(config)

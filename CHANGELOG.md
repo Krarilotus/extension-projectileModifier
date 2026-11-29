@@ -4,6 +4,8 @@
 
 - Other modules add code at the entity update with `hookEntityUpdate`, in
   either load order. Improved Siegeengines' oil uses it.
+- `nativeRangeTable` returns the game's projectile range table while
+  `threat_priority` settings redirect the instruction that reads it.
 
 ## 1.8.21 (provisional test candidate)
 
