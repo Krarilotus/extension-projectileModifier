@@ -618,9 +618,11 @@ those extensions is already installed,
 this module runs its handler first and then continues into theirs, which
 replays the original instructions once. A jump that leads back into the game
 instead of an extension's handler is refused before anything is written.
-Smarter Walls, Improved Tunnelers, Improved Siegeengines and the ghost-object fix
-also continue into an existing handler, so all three sites work in either load
-order.
+Smarter Walls 1.0.26, Improved Tunnelers 1.7.16, Improved Siegeengines 1.0.36,
+Outpost Control 1.0.23 (or later versions of each) and the ghost-object fix also
+continue into an existing handler or find their sites past the redirected bytes,
+so all shared sites work in either load order. Older versions of these
+extensions must load before Custom Projectiles.
 
 Other modules add code at the entity update through
 `modules['custom-projectiles']:hookEntityUpdate(build)`, in either load order
@@ -631,9 +633,10 @@ Improved Siegeengines' oil uses it.
 This module redirects the first bytes of the native targeting and siege aim
 functions when a native shooter has `range`/`interval` settings or any unit has
 accuracy settings. Improved Siegeengines 1.0.36 finds both functions past those
-bytes. With `threat_priority` this module also redirects the targeting
-function's range table read; `modules['custom-projectiles']:nativeRangeTable()`
-then returns the game's table (otherwise nil), which Improved Siegeengines reads.
+bytes, Outpost Control 1.0.23 the targeting function. With `threat_priority`
+this module also redirects the targeting function's range table read;
+`modules['custom-projectiles']:nativeRangeTable()` then returns the game's table
+(otherwise nil), which Improved Siegeengines reads.
 
 Multiplayer peers need identical versions and settings. Scheduling and random
 state are deterministic, but live multiplayer, recorder integration, visibility

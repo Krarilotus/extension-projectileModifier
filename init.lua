@@ -71,9 +71,20 @@ local function shared_site(displaced, size, tail, what)
     return site, chain
 end
 
--- EntityState::update prologue: push ecx/ebx/ebp/esi, mov esi, ecx.
+-- EntityState::update prologue: push ecx/ebx/ebp/esi, mov esi, ecx. One
+-- signature for the unchanged entry and one for an entry another extension
+-- redirected (jmp, nop); each is unique in both 1.41 executables.
+local ENTITY_TAIL = ' 8B 0D ? ? ? ? B8 67 66 66 66 F7 E9'
 local function entity_update_site()
-    return shared_site('51 53 55 56 8B F1', 6, '8B 0D ? ? ? ? B8 67 66 66 66 F7 E9', 'the entity update')
+    local found, site = pcall(core.AOBScan, '51 53 55 56 8B F1' .. ENTITY_TAIL)
+    if found and type(site) == 'number' then return site end
+    site = core.AOBScan('E9 ? ? ? ? 90' .. ENTITY_TAIL)
+    local chain = (site + 5 + core.readInteger(site + 1)) % 4294967296
+    assert(chain >= 0x10000 and (chain < 0x400000 or chain >= game_image_end()),
+        '[custom-projectiles] unsupported executable or conflicting module at the entity update')
+    log(INFO, string.format('the entity update is already redirected by another extension; continuing into its handler at 0x%X',
+        chain))
+    return site, chain
 end
 
 local function resolve(native_cadence, config, has_priorities)
