@@ -617,11 +617,10 @@ configured; the other two only with custom graphics or decorations. When one of
 those extensions is already installed,
 this module runs its handler first and then continues into theirs, which
 replays the original instructions once. A jump that leads back into the game
-instead of an extension's handler is refused before anything is written. Load
-Smarter Walls and Improved Tunnelers **before** Custom Projectiles: they do not
-yet look for an existing handler, so loaded afterwards Smarter Walls stops at
-startup and Improved Tunnelers leaves out its tunnel button. The ghost-object
-fix continues into an existing handler, so it works in either order.
+instead of an extension's handler is refused before anything is written.
+Smarter Walls, Improved Tunnelers, Improved Siegeengines and the ghost-object fix
+also continue into an existing handler, so all three sites work in either load
+order.
 
 Other modules add code at the entity update through
 `modules['custom-projectiles']:hookEntityUpdate(build)`, in either load order
