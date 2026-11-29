@@ -71,17 +71,24 @@ local function shared_site(displaced, size, tail, what)
     return site, chain
 end
 
--- EntityState::update prologue: push ecx/ebx/ebp/esi, mov esi, ecx. One
--- signature for the unchanged entry and one for an entry another extension
--- redirected (jmp, nop); each is unique in both 1.41 executables.
-local ENTITY_TAIL = ' 8B 0D ? ? ? ? B8 67 66 66 66 F7 E9'
+-- EntityState::update: the code after its 6-byte prologue (push ecx/ebx/ebp/esi,
+-- mov esi, ecx), unique in both 1.41 executables. The prologue is the game's
+-- or another extension's jmp + nop.
+local ENTITY_TAIL = '8B 0D ? ? ? ? B8 67 66 66 66 F7 E9 C1 FA 02 8B C2 C1 E8 1F 03 C2 8D 04 80 03 C0 2B C8 75 07 C7 46 08 19 00 00 00'
+local ENTITY_PROLOGUE = {0x51, 0x53, 0x55, 0x56, 0x8B, 0xF1}
 local function entity_update_site()
-    local found, site = pcall(core.AOBScan, '51 53 55 56 8B F1' .. ENTITY_TAIL)
-    if found and type(site) == 'number' then return site end
-    site = core.AOBScan('E9 ? ? ? ? 90' .. ENTITY_TAIL)
+    local what = '[custom-projectiles] unsupported executable or conflicting module at the entity update'
+    local found, tail = pcall(core.AOBScan, ENTITY_TAIL)
+    assert(found and type(tail) == 'number', what)
+    local site = tail - #ENTITY_PROLOGUE
+    local pristine = true
+    for index, byte in ipairs(ENTITY_PROLOGUE) do
+        pristine = pristine and core.readByte(site + index - 1) == byte
+    end
+    if pristine then return site end
+    assert(core.readByte(site) == 0xE9 and core.readByte(site + 5) == 0x90, what)
     local chain = (site + 5 + core.readInteger(site + 1)) % 4294967296
-    assert(chain >= 0x10000 and (chain < 0x400000 or chain >= game_image_end()),
-        '[custom-projectiles] unsupported executable or conflicting module at the entity update')
+    assert(chain >= 0x10000 and (chain < 0x400000 or chain >= game_image_end()), what)
     log(INFO, string.format('the entity update is already redirected by another extension; continuing into its handler at 0x%X',
         chain))
     return site, chain
