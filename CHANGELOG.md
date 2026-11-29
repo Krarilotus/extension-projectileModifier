@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.22 (provisional test candidate)
+
+- Other modules add code at the entity update with `hookEntityUpdate`, in
+  either load order. Improved Siegeengines' oil uses it.
+
 ## 1.8.21 (provisional test candidate)
 
 - Custom sprite sheets load through gmResourceModifier's `LoadGm1Resource`;

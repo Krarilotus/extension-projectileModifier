@@ -1,4 +1,4 @@
-# Custom Projectiles 1.8.21 (test candidate)
+# Custom Projectiles 1.8.22 (test candidate)
 
 Configure projectile types, volley sizes and automatic firing for all 77 unit
 types using one readable YAML file. A module by Krarilotus, built on Monsterfish's
@@ -136,7 +136,7 @@ for Catapults that fire cows at enemy siege engines and archers that favor Monks
 
 ## Installation and use
 
-Import `custom-projectiles-1.8.21.zip` and the matching
+Import `custom-projectiles-1.8.22.zip` and the matching
 `gmResourceModifier-0.3.1.zip` draft dependency into a developer launcher, then
 enable them with map-extensions, protocol and ui. For the direct enemy-click
 catapult check, also enable the separate Fixed Engineers 0.2.0 tester. This
@@ -618,11 +618,16 @@ those extensions is already installed,
 this module runs its handler first and then continues into theirs, which
 replays the original instructions once. A jump that leads back into the game
 instead of an extension's handler is refused before anything is written. Load
-these extensions **before** Custom Projectiles: Smarter Walls and Improved
-Siegeengines do not yet look for an existing handler, so loaded afterwards they
-stop at startup, and Improved Tunnelers then leaves out its tunnel button.
-The ghost-object fix already continues into an existing handler, so it works
-in either order.
+Smarter Walls and Improved Tunnelers **before** Custom Projectiles: they do not
+yet look for an existing handler, so loaded afterwards Smarter Walls stops at
+startup and Improved Tunnelers leaves out its tunnel button. The ghost-object
+fix continues into an existing handler, so it works in either order.
+
+Other modules add code at the entity update through
+`modules['custom-projectiles']:hookEntityUpdate(build)`, in either load order
+and also when this module does not hook it. `build(original)` returns the
+address of their code; it keeps every register and ends in `jmp original`.
+Improved Siegeengines' oil uses it.
 
 Improved Siegeengines also reads the start of the native targeting function and
 patches inside the siege aim function, both of which this module redirects at

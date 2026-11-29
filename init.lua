@@ -12,7 +12,6 @@ local MAX_TYPES        = constants.MAX_UNIT_TYPES
 local MAX_PROFILES     = MAX_TYPES * 2
 local MAX_UNITS
 
-local function resolve(native_cadence, config, has_priorities)
 local function locate(pattern, scanned)
     local ok, address = true, scanned
     if not scanned then ok, address = pcall(core.AOBScan, pattern) end
@@ -72,6 +71,12 @@ local function shared_site(displaced, size, tail, what)
     return site, chain
 end
 
+-- EntityState::update prologue: push ecx/ebx/ebp/esi, mov esi, ecx.
+local function entity_update_site()
+    return shared_site('51 53 55 56 8B F1', 6, '8B 0D ? ? ? ? B8 67 66 66 66 F7 E9', 'the entity update')
+end
+
+local function resolve(native_cadence, config, has_priorities)
 -- UnitsState::fireUnitProjectile(unitID, entityType, targetX, targetY, targetZ)
 -- thiscall, ecx = unit array base - 0x614. Every shooting unit in the game
 -- funnels through here before EntityState::spawnProjectileEntity is reached.
@@ -248,9 +253,7 @@ local spawn_site, entity_site, entity_chain, entity_array, entity_records_addr
 if next(config.projectiles or {}) or next(config.decorations or {}) then
     spawn_site, entity_array = entity_records()
     entity_records_addr = entity_array
-    -- EntityState::update prologue: push ecx/ebx/ebp/esi, mov esi, ecx.
-    entity_site, entity_chain = shared_site('51 53 55 56 8B F1', 6,
-        '8B 0D ? ? ? ? B8 67 66 66 66 F7 E9', 'the entity update')
+    entity_site, entity_chain = entity_update_site()
 else
     -- Read-only: lets a save with custom graphics be loaded with a file that
     -- has none. Without it those records keep their saved graphics IDs.
@@ -1188,6 +1191,18 @@ apply_unit = function(name, cfg, profile)
     end
 
     log(INFO, string.format("[custom-projectiles] applied '%s' (type %d)", name, id))
+end
+
+-- Adds another extension's native code at the entry of EntityState::update,
+-- in either load order and whether or not this module hooks it itself.
+-- build(original) returns the address of that code. It runs with the entry
+-- state (ecx = EntityState, return address on top), keeps every register and
+-- ends in `jmp original`, which runs the game's update and any earlier handler.
+namespace.hookEntityUpdate = function(self, build)
+    local site, original = entity_update_site()
+    original = original or assemble_blob(require('sprite_runtime').update_original, {ENTITYRESUME = site + 6})
+    local handler = build(original)
+    core.writeCode(site, {0xE9, core.itob(core.getRelativeAddress(site, handler, -5)), 0x90})
 end
 
 namespace.apply = function(config)
