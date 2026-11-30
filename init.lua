@@ -42,18 +42,10 @@ end
 -- continues into it instead of replaying the instructions itself, so they
 -- still run exactly once. The jump must lead into extension code, never into
 -- the game image. Nothing is written here; install() redirects the sites.
-local image_end
--- End of the game image, from its own PE header at the image base 0x400000
--- that every binding in this module assumes (see locate).
-local function game_image_end()
-    if not image_end then
-        assert(core.readSmallInteger(0x400000) % 65536 == 0x5A4D,
-            '[custom-projectiles] unsupported executable image header')
-        local header = 0x400000 + core.readInteger(0x40003C)
-        assert(core.readInteger(header) == 0x4550, '[custom-projectiles] unsupported executable image header')
-        image_end = 0x400000 + core.readInteger(header + 0x50)
-    end
-    return image_end
+-- Whether `address` lies in the game executable's image, as the framework reports it.
+local function in_game_image(address)
+    local first, last = ucp.internal.getMainImageRange()
+    return address >= first and address <= last
 end
 local function shared_site(displaced, size, tail, what)
     local plain = displaced .. ' ' .. tail
@@ -64,7 +56,7 @@ local function shared_site(displaced, size, tail, what)
     local site = locate('E9 ? ? ? ?' .. string.rep(' 90', size - 5) .. ' ' .. tail)
     local chain = (site + 5 + core.readInteger(site + 1)) % 4294967296
     -- Extension code lies outside the whole game image and the null region.
-    assert(chain >= 0x10000 and (chain < 0x400000 or chain >= game_image_end()),
+    assert(chain >= 0x10000 and not in_game_image(chain),
         '[custom-projectiles] unsupported executable or conflicting module at signature: ' .. plain)
     log(INFO, string.format('%s is already redirected by another extension; continuing into its handler at 0x%X',
         what, chain))
@@ -76,11 +68,15 @@ end
 -- or another extension's jmp + nop.
 local ENTITY_TAIL = '8B 0D ? ? ? ? B8 67 66 66 66 F7 E9 C1 FA 02 8B C2 C1 E8 1F 03 C2 8D 04 80 03 C0 2B C8 75 07 C7 46 08 19 00 00 00'
 local ENTITY_PROLOGUE = {0x51, 0x53, 0x55, 0x56, 0x8B, 0xF1}
+local entity_update_entry
 local function entity_update_site()
     local what = '[custom-projectiles] unsupported executable or conflicting module at the entity update'
-    local found, tail = pcall(core.AOBScan, ENTITY_TAIL)
-    assert(found and type(tail) == 'number', what)
-    local site = tail - #ENTITY_PROLOGUE
+    if not entity_update_entry then
+        local found, tail = pcall(core.AOBScan, ENTITY_TAIL)
+        assert(found and type(tail) == 'number', what)
+        entity_update_entry = tail - #ENTITY_PROLOGUE
+    end
+    local site = entity_update_entry
     local pristine = true
     for index, byte in ipairs(ENTITY_PROLOGUE) do
         pristine = pristine and core.readByte(site + index - 1) == byte
@@ -88,7 +84,7 @@ local function entity_update_site()
     if pristine then return site end
     assert(core.readByte(site) == 0xE9 and core.readByte(site + 5) == 0x90, what)
     local chain = (site + 5 + core.readInteger(site + 1)) % 4294967296
-    assert(chain >= 0x10000 and (chain < 0x400000 or chain >= game_image_end()), what)
+    assert(chain >= 0x10000 and not in_game_image(chain), what)
     log(INFO, string.format('the entity update is already redirected by another extension; continuing into its handler at 0x%X',
         chain))
     return site, chain

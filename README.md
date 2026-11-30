@@ -3,7 +3,7 @@
 Configure projectile types, volley sizes and automatic firing for all 77 unit
 types using one readable YAML file. A module by Krarilotus, built on Monsterfish's
 original 1.2.0 module and his later ideas and code; see [CREDITS.md](CREDITS.md).
-Requires UCP 3.0.7+, Crusader/Extreme 1.41 and the declared map-extensions,
+Requires UCP 3.0.8+, Crusader/Extreme 1.41 and the declared map-extensions,
 gmResourceModifier, protocol and ui dependencies. The 0.3.1 GM owner build is
 currently a draft dependency; the public Store does not resolve it yet.
 The ui dependency requires version 1.0.1 or later and launcher 1.0.12 or later.

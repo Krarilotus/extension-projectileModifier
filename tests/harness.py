@@ -54,7 +54,8 @@ class Harness:
         g.ROOT = str(ROOT).replace('\\','/').encode()
         self.lua.execute(b"package.path=ROOT..'/?.lua;'..package.path; INFO=1; WARNING=2; ERROR=3; log=function() end; table.find=function(t,v) for i,x in ipairs(t) do if v==x then return i end end end")
         g.extreme = extreme
-        self.lua.execute(b'data={version={isExtreme=function() return extreme end}}; core={}; modules={}; yaml={}; modules["map-extensions"]={registerSection=function(self,n,s) register(n,s) end}')
+        g.image_last = 0x400000 + len(self.image) - 1
+        self.lua.execute(b'data={version={isExtreme=function() return extreme end}}; ucp={internal={getMainImageRange=function() return 0x400000, image_last end}}; core={}; modules={}; yaml={}; modules["map-extensions"]={registerSection=function(self,n,s) register(n,s) end}')
         g.register = lambda n,s: self.sections.__setitem__(n,s)
         c = g.core
         c.scanForAOB = self.scan
