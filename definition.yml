@@ -1,11 +1,11 @@
 name: custom-projectiles
 display-name: Custom Projectiles
 type: module
-version: 1.8.21
+version: 1.8.22
 author: Krarilotus
 game: [SHC==1.41, SHCE==1.41]
 dependencies:
-  framework: '>=3.0.7'
+  framework: '>=3.0.8'
   map-extensions: '^1.0.0'
   gmResourceModifier: '^0.3.1'
   protocol: '^1.0.0'

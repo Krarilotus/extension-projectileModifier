@@ -1,9 +1,9 @@
-# Custom Projectiles 1.8.21 (test candidate)
+# Custom Projectiles 1.8.22 (test candidate)
 
 Configure projectile types, volley sizes and automatic firing for all 77 unit
 types using one readable YAML file. A module by Krarilotus, built on Monsterfish's
 original 1.2.0 module and his later ideas and code; see [CREDITS.md](CREDITS.md).
-Requires UCP 3.0.7+, Crusader/Extreme 1.41 and the declared map-extensions,
+Requires UCP 3.0.8+, Crusader/Extreme 1.41 and the declared map-extensions,
 gmResourceModifier, protocol and ui dependencies. The 0.3.1 GM owner build is
 currently a draft dependency; the public Store does not resolve it yet.
 The ui dependency requires version 1.0.1 or later and launcher 1.0.12 or later.
@@ -136,7 +136,7 @@ for Catapults that fire cows at enemy siege engines and archers that favor Monks
 
 ## Installation and use
 
-Import `custom-projectiles-1.8.21.zip` and the matching
+Import `custom-projectiles-1.8.22.zip` and the matching
 `gmResourceModifier-0.3.1.zip` draft dependency into a developer launcher, then
 enable them with map-extensions, protocol and ui. For the direct enemy-click
 catapult check, also enable the separate Fixed Engineers 0.2.0 tester. This
@@ -617,18 +617,26 @@ configured; the other two only with custom graphics or decorations. When one of
 those extensions is already installed,
 this module runs its handler first and then continues into theirs, which
 replays the original instructions once. A jump that leads back into the game
-instead of an extension's handler is refused before anything is written. Load
-these extensions **before** Custom Projectiles: Smarter Walls and Improved
-Siegeengines do not yet look for an existing handler, so loaded afterwards they
-stop at startup, and Improved Tunnelers then leaves out its tunnel button.
-The ghost-object fix already continues into an existing handler, so it works
-in either order.
+instead of an extension's handler is refused before anything is written.
+Smarter Walls 1.0.26, Improved Tunnelers 1.7.16, Improved Siegeengines 1.0.36,
+Outpost Control 1.0.23 (or later versions of each) and the ghost-object fix also
+continue into an existing handler or find their sites past the redirected bytes,
+so all shared sites work in either load order. Older versions of these
+extensions must load before Custom Projectiles.
 
-Improved Siegeengines also reads the start of the native targeting function and
-patches inside the siege aim function, both of which this module redirects at
-their start when a native shooter has `range`/`interval` settings or any unit
-has accuracy settings. Its scan then fails if it loads after this module, even
-without custom graphics; loaded first, it works.
+Other modules add code at the entity update through
+`modules['custom-projectiles']:hookEntityUpdate(build)`, in either load order
+and also when this module does not hook it. `build(original)` returns the
+address of their code; it keeps every register and ends in `jmp original`.
+Improved Siegeengines' oil uses it.
+
+This module redirects the first bytes of the native targeting and siege aim
+functions when a native shooter has `range`/`interval` settings or any unit has
+accuracy settings. Improved Siegeengines 1.0.36 finds both functions past those
+bytes, Outpost Control 1.0.23 the targeting function. With `threat_priority`
+this module also redirects the targeting function's range table read;
+`modules['custom-projectiles']:nativeRangeTable()` then returns the game's table
+(otherwise nil), which Improved Siegeengines reads.
 
 Multiplayer peers need identical versions and settings. Scheduling and random
 state are deterministic, but live multiplayer, recorder integration, visibility

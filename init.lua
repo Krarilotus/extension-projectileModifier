@@ -12,7 +12,6 @@ local MAX_TYPES        = constants.MAX_UNIT_TYPES
 local MAX_PROFILES     = MAX_TYPES * 2
 local MAX_UNITS
 
-local function resolve(native_cadence, config, has_priorities)
 local function locate(pattern, scanned)
     local ok, address = true, scanned
     if not scanned then ok, address = pcall(core.AOBScan, pattern) end
@@ -43,18 +42,10 @@ end
 -- continues into it instead of replaying the instructions itself, so they
 -- still run exactly once. The jump must lead into extension code, never into
 -- the game image. Nothing is written here; install() redirects the sites.
-local image_end
--- End of the game image, from its own PE header at the image base 0x400000
--- that every binding in this module assumes (see locate).
-local function game_image_end()
-    if not image_end then
-        assert(core.readSmallInteger(0x400000) % 65536 == 0x5A4D,
-            '[custom-projectiles] unsupported executable image header')
-        local header = 0x400000 + core.readInteger(0x40003C)
-        assert(core.readInteger(header) == 0x4550, '[custom-projectiles] unsupported executable image header')
-        image_end = 0x400000 + core.readInteger(header + 0x50)
-    end
-    return image_end
+-- Whether `address` lies in the game executable's image, as the framework reports it.
+local function in_game_image(address)
+    local first, last = ucp.internal.getMainImageRange()
+    return address >= first and address <= last
 end
 local function shared_site(displaced, size, tail, what)
     local plain = displaced .. ' ' .. tail
@@ -65,13 +56,41 @@ local function shared_site(displaced, size, tail, what)
     local site = locate('E9 ? ? ? ?' .. string.rep(' 90', size - 5) .. ' ' .. tail)
     local chain = (site + 5 + core.readInteger(site + 1)) % 4294967296
     -- Extension code lies outside the whole game image and the null region.
-    assert(chain >= 0x10000 and (chain < 0x400000 or chain >= game_image_end()),
+    assert(chain >= 0x10000 and not in_game_image(chain),
         '[custom-projectiles] unsupported executable or conflicting module at signature: ' .. plain)
     log(INFO, string.format('%s is already redirected by another extension; continuing into its handler at 0x%X',
         what, chain))
     return site, chain
 end
 
+-- EntityState::update: the code after its 6-byte prologue (push ecx/ebx/ebp/esi,
+-- mov esi, ecx), unique in both 1.41 executables. The prologue is the game's
+-- or another extension's jmp + nop.
+local ENTITY_TAIL = '8B 0D ? ? ? ? B8 67 66 66 66 F7 E9 C1 FA 02 8B C2 C1 E8 1F 03 C2 8D 04 80 03 C0 2B C8 75 07 C7 46 08 19 00 00 00'
+local ENTITY_PROLOGUE = {0x51, 0x53, 0x55, 0x56, 0x8B, 0xF1}
+local entity_update_entry
+local function entity_update_site()
+    local what = '[custom-projectiles] unsupported executable or conflicting module at the entity update'
+    if not entity_update_entry then
+        local found, tail = pcall(core.AOBScan, ENTITY_TAIL)
+        assert(found and type(tail) == 'number', what)
+        entity_update_entry = tail - #ENTITY_PROLOGUE
+    end
+    local site = entity_update_entry
+    local pristine = true
+    for index, byte in ipairs(ENTITY_PROLOGUE) do
+        pristine = pristine and core.readByte(site + index - 1) == byte
+    end
+    if pristine then return site end
+    assert(core.readByte(site) == 0xE9 and core.readByte(site + 5) == 0x90, what)
+    local chain = (site + 5 + core.readInteger(site + 1)) % 4294967296
+    assert(chain >= 0x10000 and not in_game_image(chain), what)
+    log(INFO, string.format('the entity update is already redirected by another extension; continuing into its handler at 0x%X',
+        chain))
+    return site, chain
+end
+
+local function resolve(native_cadence, config, has_priorities)
 -- UnitsState::fireUnitProjectile(unitID, entityType, targetX, targetY, targetZ)
 -- thiscall, ecx = unit array base - 0x614. Every shooting unit in the game
 -- funnels through here before EntityState::spawnProjectileEntity is reached.
@@ -248,9 +267,7 @@ local spawn_site, entity_site, entity_chain, entity_array, entity_records_addr
 if next(config.projectiles or {}) or next(config.decorations or {}) then
     spawn_site, entity_array = entity_records()
     entity_records_addr = entity_array
-    -- EntityState::update prologue: push ecx/ebx/ebp/esi, mov esi, ecx.
-    entity_site, entity_chain = shared_site('51 53 55 56 8B F1', 6,
-        '8B 0D ? ? ? ? B8 67 66 66 66 F7 E9', 'the entity update')
+    entity_site, entity_chain = entity_update_site()
 else
     -- Read-only: lets a save with custom graphics be loaded with a file that
     -- has none. Without it those records keep their saved graphics IDs.
@@ -383,6 +400,7 @@ local data_addr = nil
 local volley_addr = nil
 local apply_unit
 local installed = false
+local native_range_table
 local persistent
 local release_cycles
 local variant_by_id = {}
@@ -472,6 +490,7 @@ local function install(config)
         end) then has_manual_range = true end
     end
     local native = resolve(cadence.required(config), config, has_priorities)
+    native_range_table = native.nativeRangeTable
     MAX_UNITS = native.capacity
     layout(profile_count, next(config.projectiles or {})~=nil or has_decorations, has_decorations, has_priorities, has_ammo_rules)
     local native_decorations = has_decorations and decorations.resolve(native.locate, native.sharedSite)
@@ -1188,6 +1207,25 @@ apply_unit = function(name, cfg, profile)
     end
 
     log(INFO, string.format("[custom-projectiles] applied '%s' (type %d)", name, id))
+end
+
+-- Adds another extension's native code at the entry of EntityState::update,
+-- in either load order and whether or not this module hooks it itself.
+-- build(original) returns the address of that code. It runs with the entry
+-- state (ecx = EntityState, return address on top), keeps every register and
+-- ends in `jmp original`, which runs the game's update and any earlier handler.
+namespace.hookEntityUpdate = function(self, build)
+    local site, original = entity_update_site()
+    original = original or assemble_blob(require('sprite_runtime').update_original, {ENTITYRESUME = site + 6})
+    local handler = build(original)
+    core.writeCode(site, {0xE9, core.itob(core.getRelativeAddress(site, handler, -5)), 0x90})
+end
+
+-- The game's projectile range table while this module redirects the
+-- instruction in acquireShootTarget that reads it (threat_priority settings);
+-- nil otherwise, and that instruction is the game's own.
+namespace.nativeRangeTable = function(self)
+    return native_range_table
 end
 
 namespace.apply = function(config)
