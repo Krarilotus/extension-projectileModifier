@@ -1,4 +1,4 @@
-# Custom Projectiles 1.8.22 (test candidate)
+# Custom Projectiles 1.8.24 (test candidate)
 
 Configure projectile types, volley sizes and automatic firing for all 77 unit
 types using one readable YAML file. A module by Krarilotus, built on Monsterfish's
@@ -136,7 +136,7 @@ for Catapults that fire cows at enemy siege engines and archers that favor Monks
 
 ## Installation and use
 
-Import `custom-projectiles-1.8.22.zip` and the matching
+Import `custom-projectiles-1.8.24.zip` and the matching
 `gmResourceModifier-0.3.1.zip` draft dependency into a developer launcher, then
 enable them with map-extensions, protocol and ui. For the direct enemy-click
 catapult check, also enable the separate Fixed Engineers 0.2.0 tester. This

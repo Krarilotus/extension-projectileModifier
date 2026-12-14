@@ -172,4 +172,5 @@ class Harness:
         self.uc.mem_write(a,b'\0'*0x490)
         for off,v,size in [(0x8c,2,2),(0x8e,kind,2),(0x96,owner,2),(0x98,uid or id,4),
                            (0xc4,x,2),(0xc6,y,2),(0xb6,x*8,2),(0xb8,y*8,2),(0x3c8,1000,4)]: self.put(a+off,v,size)
+        if kind in (39,40): self.put(a+0x362,20,2)  # catapult/trebuchet stones
         return a

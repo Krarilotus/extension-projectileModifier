@@ -1919,6 +1919,19 @@ automaticVolley:
     jne t_nativeaim
 
 t_try:
+    ; catapults and trebuchets shoot stones: none left, no volley of our own
+    ; (a native release was already checked and paid for by the game)
+    mov eax, [S_ID]
+    imul eax, eax, 0x490
+    movzx ecx, word [eax+UNITARRAY+0x8E]
+    cmp ecx, 39
+    je t_needstone
+    cmp ecx, 40
+    jne t_stoneok
+t_needstone:
+    cmp word [eax+UNITARRAY+0x362], 0
+    jle t_retry
+t_stoneok:
     cmp dword [NATIVECYCLET+edx*4], 0
     jne t_synced                 ; native release already supplies exact timing
     push edx
@@ -2039,6 +2052,23 @@ t_projectile:
     call VOLLEY
     add esp, 28
     mov dword [S_FIRED], 1
+    ; a volley of our own (not a native release, not a queued straggler) uses a stone
+    cmp dword [ebp+36], 0
+    jne t_stonepaid
+    cmp dword [S_ONESHOT], 0
+    jne t_stonepaid
+    mov eax, [S_ID]
+    imul eax, eax, 0x490
+    movzx ecx, word [eax+UNITARRAY+0x8E]
+    cmp ecx, 39
+    je t_paystone
+    cmp ecx, 40
+    jne t_stonepaid
+t_paystone:
+    cmp word [eax+UNITARRAY+0x362], 0
+    jle t_stonepaid
+    dec word [eax+UNITARRAY+0x362]
+t_stonepaid:
     ; VOLLEY does not preserve eax/ecx/edx, so everything below reloads.
     cmp dword [S_ONESHOT], 0
     jne t_pendingfired
