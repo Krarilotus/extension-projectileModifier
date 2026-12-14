@@ -399,6 +399,7 @@ end
 local data_addr = nil
 local volley_addr = nil
 local apply_unit
+local unit_ranges = {}
 local installed = false
 local native_range_table
 local persistent
@@ -1107,6 +1108,7 @@ apply_unit = function(name, cfg, profile)
 
     if cfg["range"] ~= nil then
         set_entry(OFF_RANGE, id, cfg["range"])
+        if profile == nil then unit_ranges[id] = cfg["range"] end
     end
 
     if cfg["wall_min_distance"] ~= nil then
@@ -1219,6 +1221,12 @@ namespace.hookEntityUpdate = function(self, build)
     original = original or assemble_blob(require('sprite_runtime').update_original, {ENTITYRESUME = site + 6})
     local handler = build(original)
     core.writeCode(site, {0xE9, core.itob(core.getRelativeAddress(site, handler, -5)), 0x90})
+end
+
+-- The ranges (tiles) set in the projectile file, by unit type; other modules that pick targets
+-- for these units keep within them.
+namespace.getUnitRanges = function(self)
+    return unit_ranges
 end
 
 -- The game's projectile range table while this module redirects the

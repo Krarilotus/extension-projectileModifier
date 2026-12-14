@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.8.24 (provisional test candidate)
+
+Brings in Monsterfish's 1.8.23.
+
+- Catapults and trebuchets fire this module's own volleys only while they
+  have stones, and each such volley uses one stone. Releases the game makes
+  itself are paid by the game as before.
+- `getUnitRanges` returns the ranges (tiles) set in the projectile file by
+  unit type, so other modules that pick targets for these units stay within
+  them. Improved Siegeengines uses it.
+
 ## 1.8.22 (provisional test candidate)
 
 - Other modules add code at the entity update with `hookEntityUpdate`, in
