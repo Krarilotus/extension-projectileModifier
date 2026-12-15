@@ -689,7 +689,7 @@ acquirePolicy:
     cmp eax, MAXPROFILES
     jae ap_pass
     cmp dword [AUTOTARGETT+eax*4], 0
-    jne ap_pass
+    jne ap_auto
     cmp dword [AIONLYT+eax*4], 0
     je ap_order
     push ebx
@@ -697,6 +697,24 @@ acquirePolicy:
     add esp, 4
     test eax, eax
     jz ap_pass
+    jmp ap_order
+ap_auto:
+    ; a player's troop on stand ground: only its orders (hold_on_stand_ground)
+    test dword [AUTOTARGETT+edi*4], 2
+    jz ap_pass
+    push ebx
+    call ISAIOWNED
+    add esp, 4
+    test eax, eax
+    jnz ap_pass
+    imul esi, ebx, 0x490
+    add esi, UNITARRAY
+    movsx eax, word [esi+0x2D8]
+    test eax, eax
+    jle ap_pass
+    imul eax, eax, TROOPSTRIDE
+    cmp word [eax+TROOPSTANCE], 0
+    jne ap_pass
 ap_order:
     push ebx
     call MANUALORDER
@@ -1023,6 +1041,23 @@ pk_nativeorder:
 pk_policy:
     cmp dword [AUTOTARGETT+edx*4], 0
     je pk_fail                  ; no search without an explicit human order
+    test dword [AUTOTARGETT+edx*4], 2
+    jz pk_auto
+    push edx
+    push dword [ebp+0x08]
+    call ISAIOWNED
+    add esp, 4
+    pop edx
+    test eax, eax
+    jnz pk_auto
+    mov eax, [S_UNITPTR]
+    movsx eax, word [eax+0x2D8]
+    test eax, eax
+    jle pk_auto
+    imul eax, eax, TROOPSTRIDE
+    cmp word [eax+TROOPSTANCE], 0
+    je pk_fail                  ; a player's troop on stand ground: orders only
+pk_auto:
     mov ebx, edx
     shl ebx, 2
     add ebx, ORDERT

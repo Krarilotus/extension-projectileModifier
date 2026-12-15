@@ -30,7 +30,7 @@ M.booleans = {
     suppress_default = true, random_targets = true, attached_ignore_crew = true,
     attached_stop_when_boarded = true, ai_cow_vs_units = true, ai_only = true,
     preload = true, sync_to_animation = true, turn_before_shot = true,
-    strict_range = true, auto_targeting = true,
+    strict_range = true, auto_targeting = true, hold_on_stand_ground = true,
 }
 M.units = {}
 for id, name in ipairs(constants.unit_names) do
@@ -349,6 +349,14 @@ function M.validate(config)
         end
     end
     return result
+end
+
+-- Player catapults, trebuchets and mangonels pick no target by themselves while their troop
+-- stands its ground (orders still count), unless the file says hold_on_stand_ground: false.
+local STAND_GROUND_HOLDERS = { Catapult = true, Trebuchet = true, Mangonel = true }
+function M.holds_on_stand_ground(name, profile)
+    if profile.hold_on_stand_ground ~= nil then return profile.hold_on_stand_ground == true end
+    return STAND_GROUND_HOLDERS[name] == true
 end
 
 return M

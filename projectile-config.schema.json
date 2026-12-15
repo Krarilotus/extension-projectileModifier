@@ -824,6 +824,17 @@
           "description": "False requires an explicit human attack order and disables module automatic search and native automatic acquisition for this unit. True preserves native acquisition and permits configured interval searches. Native leaves the game unchanged when no interval is configured. Native explicitly leaves this field unmodified; configured automatic fire still has its documented module defaults.",
           "default": true
         },
+        "hold_on_stand_ground": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "True: a player's troop on stand ground picks no target by itself; attack orders still count. Defaults to true for Catapult, Trebuchet and Mangonel, false for every other unit."
+            },
+            {
+              "const": "native"
+            }
+          ]
+        },
         "preload": {
           "anyOf": [
             {
@@ -1780,6 +1791,17 @@
           "description": "False requires an explicit human attack order and disables module automatic search and native automatic acquisition for this unit. True preserves native acquisition and permits configured interval searches. Native leaves the game unchanged when no interval is configured. Native explicitly leaves this field unmodified; configured automatic fire still has its documented module defaults.",
           "default": true
         },
+        "hold_on_stand_ground": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "True: a player's troop on stand ground picks no target by itself; attack orders still count. Defaults to true for Catapult, Trebuchet and Mangonel, false for every other unit."
+            },
+            {
+              "const": "native"
+            }
+          ]
+        },
         "preload": {
           "anyOf": [
             {
@@ -2699,6 +2721,17 @@
           ],
           "description": "False requires an explicit human attack order and disables module automatic search and native automatic acquisition for this unit. True preserves native acquisition and permits configured interval searches. Native leaves the game unchanged when no interval is configured. Native explicitly leaves this field unmodified; configured automatic fire still has its documented module defaults.",
           "default": true
+        },
+        "hold_on_stand_ground": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "True: a player's troop on stand ground picks no target by itself; attack orders still count. Defaults to true for Catapult, Trebuchet and Mangonel, false for every other unit."
+            },
+            {
+              "const": "native"
+            }
+          ]
         },
         "preload": {
           "anyOf": [
