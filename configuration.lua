@@ -351,12 +351,5 @@ function M.validate(config)
     return result
 end
 
--- Player catapults, trebuchets and mangonels pick no target by themselves while their troop
--- stands its ground (orders still count), unless the file says hold_on_stand_ground: false.
-local STAND_GROUND_HOLDERS = { Catapult = true, Trebuchet = true, Mangonel = true }
-function M.holds_on_stand_ground(name, profile)
-    if profile.hold_on_stand_ground ~= nil then return profile.hold_on_stand_ground == true end
-    return STAND_GROUND_HOLDERS[name] == true
-end
 
 return M

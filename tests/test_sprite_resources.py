@@ -55,7 +55,8 @@ class SpriteResourcesTests(unittest.TestCase):
         for owner in range(9):h.put(h.v['TEAMTBL']+owner*4,owner)
         self.assertEqual(requests,[(34,1)])
         self.assertEqual(loads,[path.encode()])
-        self.assertEqual(len(callbacks),1)
+        # sprite resources, then the game ranges for the Catapult profile without a range
+        self.assertEqual([hook for hook,_ in callbacks],[b'afterInit',b'afterInit'])
         self.assertEqual(callbacks[0][0],b'afterInit')
         self.assertEqual(h.get(h.v['VARIANTGM']+4),0)
         # The owner host suite exercises actual admission and SetGm. This

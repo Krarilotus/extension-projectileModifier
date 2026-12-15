@@ -7,9 +7,8 @@ Brings in Monsterfish's local 1.8.24 and 1.8.25.
 - Catapult, Trebuchet and Fire ballista profiles without a `range` use the game's range for that
   engine (Rebalancer's when it set one) instead of 20 tiles. Player attack orders on targets
   further than 20 tiles were dropped before.
-- `hold_on_stand_ground` (per unit profile, on by default for Catapult,
-  Trebuchet and Mangonel): a player's unit on stand ground picks no target by
-  itself; only targets the player orders.
+- `hold_on_stand_ground` (per unit profile, default false): a player's unit on
+  stand ground picks no target by itself; only targets the player orders.
 
 ## 1.8.24 (provisional test candidate)
 

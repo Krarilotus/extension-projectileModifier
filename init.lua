@@ -90,7 +90,7 @@ local function entity_update_site()
     return site, chain
 end
 
-local function resolve(native_cadence, config, has_priorities)
+local function resolve(native_cadence, config, has_priorities, has_hold)
 -- UnitsState::fireUnitProjectile(unitID, entityType, targetX, targetY, targetZ)
 -- thiscall, ecx = unit array base - 0x614. Every shooting unit in the game
 -- funnels through here before EntityState::spawnProjectileEntity is reached.
@@ -103,12 +103,15 @@ local acquire_target_addr = locate("83 EC 40 53 56 57 8B 7C 24 50 69 FF 90 04 00
 -- TribesState::setUnitStance(troop, stance): the troop size and where a troop keeps its stance
 -- (0 stand ground, 1 defensive, 2 aggressive); its one caller, the stance command, loads the
 -- troops' address. Read only, for hold_on_stand_ground.
-local stance_setter = locate("8B 44 24 04 66 8B 54 24 08 69 C0 ? ? ? ? 66 89 94 08 ? ? ? ? C7 05")
-local stance_call = locate("A3 ? ? ? ? A1 ? ? ? ? 50 B9 ? ? ? ? E8 ? ? ? ? 59 C3")
-assert((stance_call + 21 + core.readInteger(stance_call + 17)) % 4294967296 == stance_setter,
-    '[custom-projectiles] unsupported troop stance command')
-local troop_stride = core.readInteger(stance_setter + 11)
-local troop_stance = core.readInteger(stance_call + 12) + core.readInteger(stance_setter + 19)
+local troop_stride, troop_stance = 0, 0
+if has_hold then
+    local stance_setter = locate("8B 44 24 04 66 8B 54 24 08 69 C0 ? ? ? ? 66 89 94 08 ? ? ? ? C7 05")
+    local stance_call = locate("A3 ? ? ? ? A1 ? ? ? ? 50 B9 ? ? ? ? E8 ? ? ? ? 59 C3")
+    assert((stance_call + 21 + core.readInteger(stance_call + 17)) % 4294967296 == stance_setter,
+        '[custom-projectiles] unsupported troop stance command')
+    troop_stride = core.readInteger(stance_setter + 11)
+    troop_stance = core.readInteger(stance_call + 12) + core.readInteger(stance_setter + 19)
+end
 local priority_gate, priority_gate_continue, priority_reject, prepare_target_addr
 local priority_score, priority_score_continue, priority_score_else
 local priority_range, priority_range_continue, native_range_table
@@ -500,9 +503,7 @@ local function install(config)
         if configuration.any_profile(cfg, function(profile) return profile.auto_targeting == false end) then
             manual_only = true
         end
-        if configuration.any_profile(cfg, function(profile)
-            return configuration.holds_on_stand_ground(name, profile)
-        end) then
+        if configuration.any_profile(cfg, function(profile) return profile.hold_on_stand_ground == true end) then
             has_hold = true
         end
         if configuration.any_profile(cfg, function(profile) return profile.ammo_by_target ~= nil end) then
@@ -513,7 +514,7 @@ local function install(config)
                 or (profile.interval ~= nil and profile.sync_to_animation ~= false))
         end) then has_manual_range = true end
     end
-    local native = resolve(cadence.required(config), config, has_priorities)
+    local native = resolve(cadence.required(config), config, has_priorities, has_hold)
     native_range_table = native.nativeRangeTable
     MAX_UNITS = native.capacity
     layout(profile_count, next(config.projectiles or {})~=nil or has_decorations, has_decorations, has_priorities, has_ammo_rules)
@@ -1065,7 +1066,7 @@ apply_unit = function(name, cfg, profile)
     set_entry(OFF_STRICTRANGE, id, cfg.strict_range == false and 0 or (manual_range and 3 or 1))
     -- bit 0: picks targets by itself; bit 1: not a human's troop on stand ground
     set_entry(OFF_AUTOTARGET, id, cfg.auto_targeting == false and 0
-        or (configuration.holds_on_stand_ground(name, cfg) and 3 or 1))
+        or (cfg.hold_on_stand_ground == true and 3 or 1))
 
     if cfg["projectile"] ~= nil then
         local pid = projectile_id(cfg["projectile"])
@@ -1267,9 +1268,7 @@ end
 
 -- The game's range table, by projectile slot: mov ecx, [crossbow bolt range] (slot 7).
 local function game_range_table()
-    local at = core.scanForAOB('83 FB 17 75 0B 8B 0D ? ? ? ? 0F AF C9 EB 44 83 FB 46')
-    assert(at, 'the game range table was not found')
-    return core.readInteger(at + 7) - 7 * 4
+    return core.readInteger(locate('83 FB 17 75 0B 8B 0D ? ? ? ? 0F AF C9 EB 44 83 FB 46') + 7) - 7 * 4
 end
 
 fill_game_ranges = function()
@@ -1310,7 +1309,7 @@ namespace.apply = function(config)
         hooks.registerHookCallback('afterInit', function()
             local ok, problem = pcall(fill_game_ranges)
             if not ok then
-                log(WARNING, '[custom-projectiles] siege profiles without a range keep '
+                log(ERROR, '[custom-projectiles] siege profiles without a range keep '
                     .. constants.DEFAULT_RANGE .. ' tiles: ' .. tostring(problem))
             end
         end)

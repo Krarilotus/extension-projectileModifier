@@ -828,7 +828,7 @@
           "anyOf": [
             {
               "type": "boolean",
-              "description": "True: a player's troop on stand ground picks no target by itself; attack orders still count. Defaults to true for Catapult, Trebuchet and Mangonel, false for every other unit."
+              "description": "True: a player's troop on stand ground picks no target by itself; attack orders still count. Default false."
             },
             {
               "const": "native"
@@ -1795,7 +1795,7 @@
           "anyOf": [
             {
               "type": "boolean",
-              "description": "True: a player's troop on stand ground picks no target by itself; attack orders still count. Defaults to true for Catapult, Trebuchet and Mangonel, false for every other unit."
+              "description": "True: a player's troop on stand ground picks no target by itself; attack orders still count. Default false."
             },
             {
               "const": "native"
@@ -2726,7 +2726,7 @@
           "anyOf": [
             {
               "type": "boolean",
-              "description": "True: a player's troop on stand ground picks no target by itself; attack orders still count. Defaults to true for Catapult, Trebuchet and Mangonel, false for every other unit."
+              "description": "True: a player's troop on stand ground picks no target by itself; attack orders still count. Default false."
             },
             {
               "const": "native"
