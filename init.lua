@@ -90,7 +90,7 @@ local function entity_update_site()
     return site, chain
 end
 
-local function resolve(native_cadence, config, has_priorities)
+local function resolve(native_cadence, config, has_priorities, has_hold)
 -- UnitsState::fireUnitProjectile(unitID, entityType, targetX, targetY, targetZ)
 -- thiscall, ecx = unit array base - 0x614. Every shooting unit in the game
 -- funnels through here before EntityState::spawnProjectileEntity is reached.
@@ -99,6 +99,19 @@ local fire_projectile_addr = locate("53 56 57 8B 7C 24 14 33 C0 33 D2 83 FF 03 0
 -- UnitsState::acquireShootTarget(unitID) -> bool, thiscall, ret 4.
 -- Fills unit+0xBE/0xC0/0xC2 with the target position.
 local acquire_target_addr = locate("83 EC 40 53 56 57 8B 7C 24 50 69 FF 90 04 00 00 8B F1 0F BF 84 37 AA 06 00 00")
+
+-- TribesState::setUnitStance(troop, stance): the troop size and where a troop keeps its stance
+-- (0 stand ground, 1 defensive, 2 aggressive); its one caller, the stance command, loads the
+-- troops' address. Read only, for hold_on_stand_ground.
+local troop_stride, troop_stance = 0, 0
+if has_hold then
+    local stance_setter = locate("8B 44 24 04 66 8B 54 24 08 69 C0 ? ? ? ? 66 89 94 08 ? ? ? ? C7 05")
+    local stance_call = locate("A3 ? ? ? ? A1 ? ? ? ? 50 B9 ? ? ? ? E8 ? ? ? ? 59 C3")
+    assert((stance_call + 21 + core.readInteger(stance_call + 17)) % 4294967296 == stance_setter,
+        '[custom-projectiles] unsupported troop stance command')
+    troop_stride = core.readInteger(stance_setter + 11)
+    troop_stance = core.readInteger(stance_call + 12) + core.readInteger(stance_setter + 19)
+end
 local priority_gate, priority_gate_continue, priority_reject, prepare_target_addr
 local priority_score, priority_score_continue, priority_score_else
 local priority_range, priority_range_continue, native_range_table
@@ -289,6 +302,7 @@ return {locate=locate, fire=fire_projectile_addr, acquire=acquire_target_addr, t
     groundAim=ground_aim_addr, aimError=aim_error_addr,
     rows=tile_rows_addr, flags=tile_flags_addr, terrain=terrain_height_addr,
     teams=team_table_addr, buildings=building_base_addr, aic=aic_array_base,
+    troopStride=troop_stride, troopStance=troop_stance,
     playerAic=player_aic_addr, cow=aic_cow_addr, units=unit_array_base,
     spawn=spawn_site, entityUpdate=entity_site, entityChain=entity_chain, entityArray=entity_array,
     entityRecords=entity_records_addr,
@@ -399,7 +413,13 @@ end
 local data_addr = nil
 local volley_addr = nil
 local apply_unit
+local fill_game_ranges
 local unit_ranges = {}
+-- Siege profiles without a range: their range checks (orders included) use the game's range
+-- (Rebalancer's when it applied one), filled in once every module is enabled.
+local game_range_slots = { Catapult = { 'catapult', 2 }, Trebuchet = { 'trebuchet', 3 },
+    ['Fire ballista'] = { 'fire_ballista', 0x25 } }
+local missing_ranges = {}
 local installed = false
 local native_range_table
 local persistent
@@ -473,6 +493,7 @@ local function install(config)
     local has_priorities = false
     local has_ammo_rules = false
     local has_manual_range = false
+    local has_hold = false
     for name, cfg in pairs(config.units) do
         if configuration.any_profile(cfg, function(profile)
             return profile.threat_priority ~= nil
@@ -482,6 +503,9 @@ local function install(config)
         if configuration.any_profile(cfg, function(profile) return profile.auto_targeting == false end) then
             manual_only = true
         end
+        if configuration.any_profile(cfg, function(profile) return profile.hold_on_stand_ground == true end) then
+            has_hold = true
+        end
         if configuration.any_profile(cfg, function(profile) return profile.ammo_by_target ~= nil end) then
             has_ammo_rules = true
         end
@@ -490,7 +514,7 @@ local function install(config)
                 or (profile.interval ~= nil and profile.sync_to_animation ~= false))
         end) then has_manual_range = true end
     end
-    local native = resolve(cadence.required(config), config, has_priorities)
+    local native = resolve(cadence.required(config), config, has_priorities, has_hold)
     native_range_table = native.nativeRangeTable
     MAX_UNITS = native.capacity
     layout(profile_count, next(config.projectiles or {})~=nil or has_decorations, has_decorations, has_priorities, has_ammo_rules)
@@ -588,6 +612,8 @@ local function install(config)
         TURNBEFORET   = data_addr + OFF_TURNBEFORE,
         STRICTRANGET  = data_addr + OFF_STRICTRANGE,
         AUTOTARGETT   = data_addr + OFF_AUTOTARGET,
+        TROOPSTRIDE   = native.troopStride,
+        TROOPSTANCE   = native.troopStance,
         HASPRIORITY   = has_priorities and 1 or 0,
         HASAMMORULES  = has_ammo_rules and 1 or 0,
         HASMANUALRANGE = has_manual_range and 1 or 0,
@@ -812,7 +838,7 @@ local function install(config)
     values.NATIVECONTEXT = assemble_blob(cadence.context_code, values)
     values.ACCEPTEDVALID = assemble_blob(cadence.accepted_code, values)
     local acquire_hook
-    if manual_only or has_manual_range then
+    if manual_only or has_manual_range or has_hold then
         values.RESUME = acquire_target_addr + 6
         values.ACQUIREORIGINAL = has_manual_range and assemble_blob(templates.acquire_original_code, values) or 0
         acquire_hook = assemble_blob(templates.acquire_hook_code, values)
@@ -1038,7 +1064,9 @@ apply_unit = function(name, cfg, profile)
     local manual_range = constants.native_reload_crews[name] ~= nil
         and (cfg.range ~= nil or (cfg.interval ~= nil and cfg.sync_to_animation ~= false))
     set_entry(OFF_STRICTRANGE, id, cfg.strict_range == false and 0 or (manual_range and 3 or 1))
-    set_entry(OFF_AUTOTARGET, id, cfg.auto_targeting == false and 0 or 1)
+    -- bit 0: picks targets by itself; bit 1: not a human's troop on stand ground
+    set_entry(OFF_AUTOTARGET, id, cfg.auto_targeting == false and 0
+        or (cfg.hold_on_stand_ground == true and 3 or 1))
 
     if cfg["projectile"] ~= nil then
         local pid = projectile_id(cfg["projectile"])
@@ -1109,6 +1137,8 @@ apply_unit = function(name, cfg, profile)
     if cfg["range"] ~= nil then
         set_entry(OFF_RANGE, id, cfg["range"])
         if profile == nil then unit_ranges[id] = cfg["range"] end
+    elseif game_range_slots[name] then
+        missing_ranges[#missing_ranges + 1] = { id = id, name = name }
     end
 
     if cfg["wall_min_distance"] ~= nil then
@@ -1236,6 +1266,30 @@ namespace.nativeRangeTable = function(self)
     return native_range_table
 end
 
+-- The game's range table, by projectile slot: mov ecx, [crossbow bolt range] (slot 7).
+local function game_range_table()
+    return core.readInteger(locate('83 FB 17 75 0B 8B 0D ? ? ? ? 0F AF C9 EB 44 83 FB 46') + 7) - 7 * 4
+end
+
+fill_game_ranges = function()
+    local rebalancer = modules.rebalancer
+    local applied = rebalancer and rebalancer.getSiegeRanges and rebalancer:getSiegeRanges() or {}
+    local tablebase
+    local done = {}
+    for _, m in ipairs(missing_ranges) do
+        local slot = game_range_slots[m.name]
+        local tiles = tonumber(applied[slot[1]])
+        if not tiles then
+            tablebase = tablebase or game_range_table()
+            tiles = core.readInteger(tablebase + slot[2] * 4)
+        end
+        assert(tiles and tiles > 0 and tiles < 400, 'odd ' .. m.name .. ' range ' .. tostring(tiles))
+        set_entry(OFF_RANGE, m.id, tiles)
+        done[#done + 1] = m.name .. ' ' .. tiles
+    end
+    log(INFO, '[custom-projectiles] game ranges for profiles without a range: ' .. table.concat(done, ', '))
+end
+
 namespace.apply = function(config)
     assert(not installed, '[custom-projectiles] settings cannot be changed during a running session; relaunch the game')
     local validated = configuration.validate(config)
@@ -1251,6 +1305,15 @@ namespace.apply = function(config)
     end
     local native_changes = next(validated.units) ~= nil or next(validated.decorations or {}) ~= nil
     if native_changes then install(validated) end
+    if #missing_ranges > 0 and hooks and hooks.registerHookCallback then
+        hooks.registerHookCallback('afterInit', function()
+            local ok, problem = pcall(fill_game_ranges)
+            if not ok then
+                log(ERROR, '[custom-projectiles] siege profiles without a range keep '
+                    .. constants.DEFAULT_RANGE .. ' tiles: ' .. tostring(problem))
+            end
+        end)
+    end
     if validated.projectile_physics then
         hooks.registerHookCallback('afterInit', function()
             modules.rebalancer.apply_rebalance({projectiles=validated.projectile_physics})

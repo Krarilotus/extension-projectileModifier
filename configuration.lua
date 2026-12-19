@@ -30,7 +30,7 @@ M.booleans = {
     suppress_default = true, random_targets = true, attached_ignore_crew = true,
     attached_stop_when_boarded = true, ai_cow_vs_units = true, ai_only = true,
     preload = true, sync_to_animation = true, turn_before_shot = true,
-    strict_range = true, auto_targeting = true,
+    strict_range = true, auto_targeting = true, hold_on_stand_ground = true,
 }
 M.units = {}
 for id, name in ipairs(constants.unit_names) do
@@ -350,5 +350,6 @@ function M.validate(config)
     end
     return result
 end
+
 
 return M
