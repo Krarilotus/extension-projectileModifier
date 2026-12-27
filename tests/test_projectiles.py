@@ -212,7 +212,8 @@ class NativeTests(unittest.TestCase):
 
     def test_scratch_cannot_overlap_candidates(self):
         h=self.prepare({'Catapult':{'count':3}})
-        self.assertLessEqual(h.v['ORDERT']+h.v['MAXPROFILES']*4,h.v['RANGET'])
+        orders=h.get(h.v['STANCELISTS'])  # the unit's own target list, first of the three pointers
+        self.assertLessEqual(orders+h.v['MAXPROFILES']*4,h.v['RANGET'])
         for key,address in h.v.items():
             if key.startswith('S_') and key!='S_CANDS': self.assertLess(address+3,h.v['S_CANDS'],key)
 
