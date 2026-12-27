@@ -158,8 +158,16 @@ nc_done:
 -- The native target ID/UID pair survives a configured automatic aim. A lost
 -- target must return to native idle/aiming before another volley; searching at
 -- release could replace the point after the engine has already turned.
+-- The target must also still be in range (two tiles of slack, so one at the edge does not make the
+-- engine turn over and over), or the engine follows a unit across the whole map. A human's engine
+-- put on stand ground drops the target it chose itself.
 M.accepted_code = [[
 acceptedTargetValid:
+    push dword [esp+4]
+    call HOLDSFIRE
+    add esp, 4
+    test eax, eax
+    jnz at_invalid
     mov eax, [esp+4]
     imul eax, eax, 0x490
     add eax, UNITARRAY
@@ -177,6 +185,30 @@ acceptedTargetValid:
     mov edx, [ecx+0x98]
     cmp edx, [eax+0xA0]
     jne at_invalid
+    push ebx
+    movsx edx, word [ecx+0xB6]
+    movsx ebx, word [eax+0xB6]
+    sub edx, ebx
+    imul edx, edx
+    movsx ecx, word [ecx+0xB8]
+    movsx ebx, word [eax+0xB8]
+    sub ecx, ebx
+    imul ecx, ecx
+    add ecx, edx                 ; distance squared, eight units per tile
+    push dword [esp+8]
+    call PROFILEINDEX
+    add esp, 4
+    pop ebx
+    cmp eax, MAXPROFILES
+    jae at_valid
+    mov eax, [RANGET+eax*4]
+    test eax, eax
+    jle at_valid
+    add eax, 2
+    imul eax, eax
+    shl eax, 6
+    cmp ecx, eax
+    ja at_invalid
 at_valid:
     mov eax, 1
     ret
@@ -252,6 +284,51 @@ nr_done:
     ret
 ]]
 
+-- May this unit begin a new shot? A catapult or trebuchet without stones may not: the game never
+-- starts one, and the swing would throw nothing. A cow order needs no stone. An AI's empty engine
+-- first tries to take stone from its owner's stock, as the game's own idle does, now and then.
+M.stone_code = [[
+stoneReady:
+    push ebx
+    mov ebx, [esp+8]
+    imul ebx, ebx, 0x490
+    add ebx, UNITARRAY
+    movzx ecx, word [ebx+0x8E]
+    cmp ecx, 39
+    je sr_engine
+    cmp ecx, 40
+    jne sr_yes
+sr_engine:
+    cmp word [ebx+0x362], 0
+    jg sr_yes
+    cmp word [ebx+0x39C], 0x16
+    je sr_yes
+    push dword [esp+8]
+    call ISAIOWNED
+    add esp, 4
+    test eax, eax
+    jz sr_no
+    mov ecx, [esp+8]
+    cmp dword [SYNCWAITT+ecx*4], 0
+    jg sr_no
+    mov dword [SYNCWAITT+ecx*4], 100
+    push ecx
+    movsx eax, word [ebx+0x96]
+    push eax
+    call TAKESTONE
+    add esp, 8
+    cmp word [ebx+0x362], 0
+    jg sr_yes
+sr_no:
+    xor eax, eax
+    pop ebx
+    ret
+sr_yes:
+    mov eax, 1
+    pop ebx
+    ret
+]]
+
 -- Enter the native aiming state from idle. Siege state 8 owns turning and
 -- enters reload only after alignment; starting at reload (2) skips rotation.
 -- Preserve movement/cow states already in progress.
@@ -311,6 +388,11 @@ ni_target:
     test eax, eax
     jnz ni_start                 ; queued native shots already own their aim
 ni_acquire:
+    push dword [S_ID]
+    call STONEREADY
+    add esp, 4
+    test eax, eax
+    jz ni_done                   ; an engine without stones stays at rest
     push dword [S_PROFILE]
     push dword [S_ID]
     call NATIVETARGET
@@ -376,7 +458,10 @@ nt_siege:
     jne nt_siegeunit
     test edi, edi
     jnz nt_done                 ; PICKTARGET already acquired this human order
-    jmp nt_ground               ; newly selected automatic building/wall target
+    mov ecx, [S_UNITPTR]        ; newly selected automatic building/wall target
+    mov ecx, [ecx+0x3A0]
+    mov [AUTOORDER+ebx*4], ecx
+    jmp nt_ground
 nt_siegeunit:
     ; A configured automatic unit target supplies the same tile fields used by
     ; the original siege aiming state. Retain the selected UID as for infantry.
