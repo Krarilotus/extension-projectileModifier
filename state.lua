@@ -138,7 +138,7 @@ function M.new(blocks, config, profile_count, rebuild, capacity, looks)
         end
         local value
         for i, block in ipairs(self.blocks) do
-            if block.units then
+            if block.units and saved[i] then
                 local count = #saved[i] // UNIT_BYTES
                 assert(#saved[i] % UNIT_BYTES == 0 and (value == nil or value == count),
                     '[custom-projectiles] invalid saved state: ' .. block[1] .. '.bin')
@@ -189,8 +189,9 @@ function M.new(blocks, config, profile_count, rebuild, capacity, looks)
         local saved = {}
         for i, block in ipairs(self.blocks) do
             local name = block[1] .. '.bin'
-            if block.since and tonumber(format) < block.since then
-                -- Written only by later formats; this save cannot have it.
+            if block.since and tonumber(format) < block.since
+                    or block.optional and not handle:exists(name) then
+                -- Written only by later formats or versions; this save cannot have it.
                 saved[i] = false
             else
                 assert(handle:exists(name), '[custom-projectiles] missing saved state: ' .. name)
@@ -350,6 +351,8 @@ function M.new(blocks, config, profile_count, rebuild, capacity, looks)
         for i, block in ipairs(self.blocks) do
             if block[4] then
                 -- rebuilt by rebuild() below
+            elseif not pending[i] then
+                core.setMemory(block[2], 0, block[3])
             elseif pending.reconfigure and not retained[block[1]] then
                 core.setMemory(block[2], 0, block[3])
             else

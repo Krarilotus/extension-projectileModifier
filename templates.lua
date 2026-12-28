@@ -673,6 +673,45 @@ h_pass:
     jmp RESUME
 ]],
 
+-- The target kinds a unit looks for by itself. In: edx profile, the picker's frame in ebp
+-- ([ebp+8] unit). Out: ebx = four kind bytes, 0 = a human's troop on stand ground (orders
+-- only, hold_on_stand_ground / stance_targets). With stance_targets a human's defensive troop
+-- takes the units-only list, an aggressive one the buildings list. Keeps edx.
+stance_code = [[
+stanceList:
+    xor ecx, ecx
+    test dword [AUTOTARGETT+edx*4], 2
+    jz sl_pick
+    push edx
+    push dword [ebp+0x08]
+    call ISAIOWNED
+    add esp, 4
+    pop edx
+    xor ecx, ecx
+    test eax, eax
+    jnz sl_pick
+    mov eax, [S_UNITPTR]
+    movsx eax, word [eax+0x2D8]
+    test eax, eax
+    jle sl_pick
+    imul eax, eax, TROOPSTRIDE
+    movzx eax, word [eax+TROOPSTANCE]
+    test eax, eax
+    jz sl_none
+    test dword [AUTOTARGETT+edx*4], 4
+    jz sl_pick
+    cmp eax, 2
+    ja sl_pick
+    mov ecx, eax
+sl_pick:
+    mov ebx, [STANCELISTS+ecx*4]
+    lea ebx, [ebx+edx*4]
+    ret
+sl_none:
+    xor ebx, ebx
+    ret
+]],
+
 -- Restrict the existing native acquisition owner, before wind-up/ammunition.
 -- Manual range is checked after the original acquisition prepared its aim,
 -- before its caller starts wind-up. Share the scheduled-shot range owner;
@@ -707,14 +746,22 @@ ap_auto:
     add esp, 4
     test eax, eax
     jnz ap_pass
+    cmp dword [AIONLYT+edi*4], 0
+    jne ap_pass                  ; an AI-only profile leaves the player's units alone
     imul esi, ebx, 0x490
     add esi, UNITARRAY
     movsx eax, word [esi+0x2D8]
     test eax, eax
     jle ap_pass
     imul eax, eax, TROOPSTRIDE
-    cmp word [eax+TROOPSTANCE], 0
+    movzx eax, word [eax+TROOPSTANCE]
+    test eax, eax
+    jz ap_order
+    ; stance targets: aggressive looks for buildings, so the native unit search only takes orders
+    cmp eax, 2
     jne ap_pass
+    test dword [AUTOTARGETT+edi*4], 4
+    jz ap_pass
 ap_order:
     push ebx
     call MANUALORDER
@@ -932,7 +979,45 @@ nts_else:
     jmp NATIVESCOREELSE
 ]],
 
+-- holdsFire(unitID) -> eax = 1 for a human's engine that takes only orders right now: its profile
+-- holds on stand ground and that is its troop's stance. Changes only eax.
+holds_code = [[
+holdsFire:
+    push ebx
+    push dword [esp+8]
+    call PROFILEINDEX
+    add esp, 4
+    cmp eax, MAXPROFILES
+    jae hf_no
+    test dword [AUTOTARGETT+eax*4], 2
+    jz hf_no
+    cmp dword [AIONLYT+eax*4], 0
+    jne hf_no
+    push dword [esp+8]
+    call ISAIOWNED
+    add esp, 4
+    test eax, eax
+    jnz hf_no
+    mov ebx, [esp+8]
+    imul ebx, ebx, 0x490
+    movsx eax, word [ebx+UNITARRAY+0x2D8]
+    test eax, eax
+    jle hf_no
+    imul eax, eax, TROOPSTRIDE
+    cmp word [eax+TROOPSTANCE], 0
+    jne hf_no
+    mov eax, 1
+    pop ebx
+    ret
+hf_no:
+    xor eax, eax
+    pop ebx
+    ret
+]],
+
 -- A human's explicit native attack takes precedence over automatic search.
+-- A building an engine chose by itself has the same target type as an ordered one. AUTOORDER holds
+-- its UID per unit (written here and by Improved Siegeengines); on stand ground it is dropped.
 manual_order_code = [[
 manualOrder:
     push ebx
@@ -953,13 +1038,33 @@ manualOrder:
     cmp eax, 5
     je mo_yes
     cmp eax, 9
-    je mo_yes
+    je mo_building
     cmp eax, 22
     je mo_yes
     cmp eax, 23
     je mo_yes
     cmp eax, 34                 ; native structure/entity order
     jne mo_no
+    jmp mo_yes
+mo_building:
+    push ecx
+    mov ecx, [esp+12]
+    mov eax, [ebx+0x3A0]
+    test eax, eax
+    jz mo_ordered
+    cmp eax, [AUTOORDER+ecx*4]
+    jne mo_ordered
+    push ecx
+    call HOLDSFIRE
+    add esp, 4
+    test eax, eax
+    jz mo_ordered
+    mov dword [AUTOORDER+ecx*4], 0
+    mov word [ebx+0x39C], 3
+    pop ecx
+    jmp mo_no
+mo_ordered:
+    pop ecx
 mo_yes:
     mov eax, 1
     pop ebx
@@ -1041,26 +1146,9 @@ pk_nativeorder:
 pk_policy:
     cmp dword [AUTOTARGETT+edx*4], 0
     je pk_fail                  ; no search without an explicit human order
-    test dword [AUTOTARGETT+edx*4], 2
-    jz pk_auto
-    push edx
-    push dword [ebp+0x08]
-    call ISAIOWNED
-    add esp, 4
-    pop edx
-    test eax, eax
-    jnz pk_auto
-    mov eax, [S_UNITPTR]
-    movsx eax, word [eax+0x2D8]
-    test eax, eax
-    jle pk_auto
-    imul eax, eax, TROOPSTRIDE
-    cmp word [eax+TROOPSTANCE], 0
-    je pk_fail                  ; a player's troop on stand ground: orders only
-pk_auto:
-    mov ebx, edx
-    shl ebx, 2
-    add ebx, ORDERT
+    call STANCELIST             ; ebx = the kinds to look for, 0 = orders only
+    test ebx, ebx
+    jz pk_fail
     xor edi, edi
 pk_next:
     mov dword [S_NCAND], 0
@@ -1630,10 +1718,101 @@ ca_done:
         mov [S_VOLLEYCOUNT], ecx
     ca_rule_done:
     end if
+    call CARCASS
     cmp dword [S_VOLLEYCOUNT], 1
     jge ca_return
     mov dword [S_VOLLEYCOUNT], 1
 ca_return:
+    popad
+    ret
+]],
+
+-- carcass_vs_units: a catapult or trebuchet that chose a soft target (a person or an animal, not
+-- a siege engine) by itself throws a cow, as long as its owner has one. It costs what the game's
+-- own cow order costs - one cow from the owner's farms - and the stone paid for the shot goes
+-- back. Orders, buildings, queued stragglers and ammo_by_target keep their own choice.
+-- In: edx profile, S_ID, S_MODE, S_PROJ.
+carcass_code = [[
+carcass:
+if FINDCOW = 0
+    ret
+end if
+    pushad
+    test dword [AUTOTARGETT+edx*4], 8
+    jz cc_done
+    cmp dword [S_ONESHOT], 0
+    jne cc_done
+    cmp dword [S_MODE], 1
+    jne cc_done
+    cmp dword [S_PROJ], 23
+    je cc_done
+    if HASAMMORULES
+        cmp dword [S_TARGETAMMO], 0
+        jne cc_done
+    end if
+    mov esi, [S_ID]
+    imul esi, esi, 0x490
+    add esi, UNITARRAY
+    cmp word [esi+0x39C], 3
+    jne cc_done
+    movzx eax, word [esi+0x8E]
+    cmp eax, 39
+    je cc_engine
+    cmp eax, 40
+    jne cc_done
+cc_engine:
+    movzx ebx, word [esi+0x344]
+    cmp ebx, 1
+    jl cc_done
+    cmp ebx, MAXUNITS
+    jae cc_done
+    imul ebx, ebx, 0x490
+    add ebx, UNITARRAY
+    cmp word [ebx+0x8C], 2
+    jne cc_done
+    mov eax, [ebx+0x98]
+    cmp eax, [esi+0xA0]
+    jne cc_done
+    movzx eax, word [ebx+0x8E]
+    cmp eax, MAXTYPES
+    jae cc_done
+    cmp byte [SOFTT+eax], 0
+    je cc_done
+    movzx edi, word [esi+0x96]
+    test edi, edi
+    jz cc_done
+    cmp edi, 8
+    ja cc_done
+    imul eax, edi, 0x39F4
+    cmp dword [eax+COWSTOCK], 0
+    jle cc_done
+    dec dword [eax+COWSTOCK]
+    push edx
+    movsx eax, word [esi+0xC6]
+    push eax
+    movsx eax, word [esi+0xC4]
+    push eax
+    push edi
+    mov ecx, UNITSTATE
+    call FINDCOW
+    pop edx
+    test eax, eax
+    jle cc_throw
+    imul eax, eax, 0x490
+    mov word [eax+UNITARRAY+0x8C], 3
+cc_throw:
+    inc word [esi+0x362]
+    mov ecx, [COWREMAPT+edx*4]
+    cmp ecx, -1
+    jne cc_type
+    mov ecx, 23
+cc_type:
+    mov [S_PROJ], ecx
+    mov ecx, [COWSPRITET+edx*4]
+    mov [CURRENTVARIANT], ecx
+    mov ecx, [COWCOUNTT+edx*4]
+    mov [S_VOLLEYCOUNT], ecx
+cc_done:
     popad
     ret
 ]],
@@ -1933,6 +2112,7 @@ t_newunit:
     mov dword [WEAPONCYCLET+eax*4], 0
     mov dword [WEAPONTICKT+eax*4], 0
     mov dword [WEAPONPHASET+eax*4], 0
+    mov dword [AUTOORDER+eax*4], 0
     movzx ecx, word [edx+UNITARRAY+0xB6]
     shl ecx, 16
     movzx ebx, word [edx+UNITARRAY+0xB8]
@@ -2209,7 +2389,13 @@ tickHook:
     cmp ecx, MAXPROFILES
     jae t_done
     cmp dword [INTERVALT+ecx*4], 0
-    je t_done
+    jne t_interval
+    ; no interval, but acquisition reads AUTOORDER for this slot (hold / stance)
+    test dword [AUTOTARGETT+ecx*4], 2
+    jz t_done
+    call RESETUNIT
+    jmp t_done
+t_interval:
     cmp word [edx+UNITARRAY+0x8C], 2
     jne t_done
     cmp dword [edx+UNITARRAY+0x3C8], 0

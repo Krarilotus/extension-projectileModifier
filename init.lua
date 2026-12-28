@@ -411,6 +411,9 @@ local function layout(profile_count, has_visuals, has_decorations, has_prioritie
 end
 
 local data_addr = nil
+-- Target lists by a human engine's stance (stance_targets): three dword pointers {own list,
+-- units-only list, buildings list}, then the two lists, four kind bytes per profile each.
+local stance_lists = nil
 local volley_addr = nil
 local apply_unit
 local fill_game_ranges
@@ -438,9 +441,17 @@ end
 -- Writes the four target-kind slots for one unit type. Order is priority order:
 -- the first kind that finds something wins, the rest are not consulted.
 local function set_targets(type_id, list)
+    local units_only = {}
     for slot = 1, 4 do
-        core.writeByte(data_addr + OFF_ORDER + 4 * type_id + slot - 1,
-            constants.target_kinds[list[slot]] or 0)
+        local kind = constants.target_kinds[list[slot]] or 0
+        core.writeByte(data_addr + OFF_ORDER + 4 * type_id + slot - 1, kind)
+        if kind == constants.target_kinds.units or kind == constants.target_kinds.cluster then
+            units_only[#units_only + 1] = kind
+        end
+    end
+    if #units_only == 0 then units_only[1] = constants.target_kinds.units end
+    for slot = 1, 4 do
+        core.writeByte(stance_lists + 12 + 4 * type_id + slot - 1, units_only[slot] or 0)
     end
 end
 
@@ -494,6 +505,7 @@ local function install(config)
     local has_ammo_rules = false
     local has_manual_range = false
     local has_hold = false
+    local has_carcass = false
     for name, cfg in pairs(config.units) do
         if configuration.any_profile(cfg, function(profile)
             return profile.threat_priority ~= nil
@@ -503,8 +515,13 @@ local function install(config)
         if configuration.any_profile(cfg, function(profile) return profile.auto_targeting == false end) then
             manual_only = true
         end
-        if configuration.any_profile(cfg, function(profile) return profile.hold_on_stand_ground == true end) then
+        if configuration.any_profile(cfg, function(profile)
+            return profile.hold_on_stand_ground == true or profile.stance_targets == true
+        end) then
             has_hold = true
+        end
+        if configuration.any_profile(cfg, function(profile) return profile.carcass_vs_units == true end) then
+            has_carcass = true
         end
         if configuration.any_profile(cfg, function(profile) return profile.ammo_by_target ~= nil end) then
             has_ammo_rules = true
@@ -532,6 +549,10 @@ local function install(config)
     local aic_array_base, player_aic_addr, aic_cow_addr = native.aic, native.playerAic, native.cow
     local unit_array_base, unit_state_this, current_unit_id_addr = native.units, native.this, native.current
     data_addr = core.allocate(DATA_SIZE, true)
+    stance_lists = core.allocate(12 + 2 * TABLE_BYTES, true)
+    core.writeInteger(stance_lists, data_addr + OFF_ORDER)
+    core.writeInteger(stance_lists + 4, stance_lists + 12)
+    core.writeInteger(stance_lists + 8, stance_lists + 12 + TABLE_BYTES)
     core.writeInteger(data_addr + OFF_SEED, 0x1D872B41)
     for kind, cycle in pairs(release_cycles) do set_entry(OFF_RELEASECYCLE, kind, cycle) end
     for kind, phase in pairs(cadence.attack_states) do set_entry(OFF_NATIVEATTACK, kind, phase) end
@@ -556,6 +577,11 @@ local function install(config)
             constants.DEFAULT_BOARD_RADIUS * constants.DEFAULT_BOARD_RADIUS)
         -- default target list: enemy units only, matching the game's own behaviour
         core.writeByte(data_addr + OFF_ORDER + 4 * i, constants.target_kinds.units)
+        core.writeByte(stance_lists + 12 + 4 * i, constants.target_kinds.units)
+        -- aggressive: fortifications, then other buildings (not walls: that scan takes the
+        -- shooter's own walls too)
+        core.writeByte(stance_lists + 12 + TABLE_BYTES + 4 * i, constants.target_kinds.fortifications)
+        core.writeByte(stance_lists + 13 + TABLE_BYTES + 4 * i, constants.target_kinds.buildings)
     end
 
     -- Every building type is a plain building unless it is a fortification.
@@ -710,6 +736,7 @@ local function install(config)
         S_MULTI       = data_addr + OFF_SCRATCH + 0x5C,
         S_HEIGHT      = data_addr + OFF_SCRATCH + 0x60,
         S_NCAND       = data_addr + OFF_SCRATCH + 0x64,
+        STANCELISTS   = stance_lists,
         S_SHOOTER     = data_addr + OFF_SCRATCH + 0x68,
         S_SAVEBH      = data_addr + OFF_SCRATCH + 0x6C,
         S_SHOTX       = data_addr + OFF_SCRATCH + 0x70,
@@ -823,9 +850,30 @@ local function install(config)
         values.ACCURACYSET = assemble_blob(templates.accuracy_set_code, values)
     end
     values.WANTSCOW = assemble_blob(templates.aicow_code, values)
+    values.HOLDSFIRE = assemble_blob(templates.holds_code, values)
+    -- buildings engines chose by themselves: Improved Siegeengines keeps the list when it is there
+    local engines = modules['improved-siegeengines']
+    values.AUTOORDER = engines and engines.getAutoTargets and engines:getAutoTargets()
+        or core.allocate(MAX_UNITS * 4, true)
     values.MANUALORDER = assemble_blob(templates.manual_order_code, values)
     values.SHOOTTARGETINRANGE = assemble_blob(templates.shoot_target_in_range_code, values)
     values.TARGETAMMO = has_ammo_rules and assemble_blob(templates.target_ammo_code, values) or 0
+    -- The game's own cow order: the owner's cow count and "the owner's cow nearest to here".
+    values.FINDCOW, values.COWSTOCK = 0, 0
+    if has_carcass then
+        local found, cow_cost = pcall(locate, '0F BF 90 ? ? ? ? 0F BF 80 ? ? ? ? 52 50 51 B9 ? ? ? ? E8 ? ? ? ? 3B C5 74 0D 69 C0 90 04 00 00 66 89 B0 ? ? ? ? 83 87 ? ? ? ? FF 8B 1D')
+        if found then
+            values.FINDCOW = (cow_cost + 27 + core.readInteger(cow_cost + 23)) & 0xFFFFFFFF
+            values.COWSTOCK = core.readInteger(cow_cost + 46)
+        else
+            log(ERROR, '[custom-projectiles] carcass_vs_units is off: ' .. tostring(cow_cost))
+        end
+    end
+    values.SOFTT = core.allocate(MAX_TYPES, true)
+    for type_id, unit_name in ipairs(constants.unit_names) do
+        if not configuration.HARD_TARGETS[unit_name] then core.writeByte(values.SOFTT + type_id, 1) end
+    end
+    values.CARCASS = assemble_blob(templates.carcass_code, values)
     values.CHOOSEAMMO = assemble_blob(templates.ammo_code, values)
     values.SYNCREADY = assemble_blob(templates.sync_code, values)
     values.CHOOSEINTERVAL = assemble_blob(templates.interval_code, values)
@@ -843,12 +891,24 @@ local function install(config)
         values.ACQUIREORIGINAL = has_manual_range and assemble_blob(templates.acquire_original_code, values) or 0
         acquire_hook = assemble_blob(templates.acquire_hook_code, values)
     end
+    values.STANCELIST = assemble_blob(templates.stance_code, values)
     values.PICKTARGET = assemble_blob(templates.pick_code, values)
     values.RESTORETARGET = assemble_blob(templates.restore_code, values)
     values.AUTOVOLLEY = assemble_blob(templates.automatic_code, values)
     values.SHOULDHOLD = assemble_blob(cadence.hold_code, values)
     values.NATIVERELEASE = assemble_blob(cadence.release_code, values)
     values.NATIVETARGET = assemble_blob(cadence.target_code, values)
+    -- "Take stones from the owner's stock" (owner, unit), called where a catapult runs out.
+    values.TAKESTONE = 0
+    if config.units.Catapult or config.units.Trebuchet then
+        local found, take_call = pcall(locate, '39 2D ? ? ? ? 0F 84 ? ? ? ? 8B 7C 24 10 57 B9 ? ? ? ? E8 ? ? ? ? 85 C0 0F 84 ? ? ? ? 53 57 E8')
+        if found then
+            values.TAKESTONE = (take_call + 0x2A + core.readInteger(take_call + 0x26)) & 0xFFFFFFFF
+        else
+            log(ERROR, '[custom-projectiles] catapults and trebuchets without stones keep swinging: ' .. tostring(take_call))
+        end
+    end
+    values.STONEREADY = assemble_blob(cadence.stone_code, values)
     values.NATIVEIDLE = assemble_blob(cadence.idle_code, values)
 
     -- Fire hook: 5 byte jump plus 2 nops over the 7 byte prologue we replay.
@@ -930,6 +990,9 @@ local function install(config)
         {'weapon-cycle', data_addr + OFF_WEAPONCYCLE, MAX_UNITS * 4, units=true},
         {'weapon-tick', data_addr + OFF_WEAPONTICK, MAX_UNITS * 4, units=true},
         {'weapon-phase', data_addr + OFF_WEAPONPHASE, MAX_UNITS * 4, units=true},
+        -- Buildings engines chose by themselves (shared with Improved Siegeengines); saves
+        -- before 1.8.32 have none.
+        {'auto-order', values.AUTOORDER, MAX_UNITS * 4, units=true, optional=true},
         {'entity-variant', data_addr + OFF_ENTITYVARIANT, 3000*4},
         {'entity-uid', data_addr + OFF_ENTITYUID, 3000*4},
         {'entity-type', data_addr + OFF_ENTITYTYPE, 3000*4},
@@ -1064,9 +1127,12 @@ apply_unit = function(name, cfg, profile)
     local manual_range = constants.native_reload_crews[name] ~= nil
         and (cfg.range ~= nil or (cfg.interval ~= nil and cfg.sync_to_animation ~= false))
     set_entry(OFF_STRICTRANGE, id, cfg.strict_range == false and 0 or (manual_range and 3 or 1))
-    -- bit 0: picks targets by itself; bit 1: not a human's troop on stand ground
+    -- bit 0: picks targets by itself; bit 1: not a human's troop on stand ground; bit 2: a
+    -- human's troop picks by stance (defensive units, aggressive buildings); bit 3: cows against
+    -- soft targets it chose itself
     set_entry(OFF_AUTOTARGET, id, cfg.auto_targeting == false and 0
-        or (cfg.hold_on_stand_ground == true and 3 or 1))
+        or (cfg.stance_targets == true and 7 or cfg.hold_on_stand_ground == true and 3 or 1)
+            + (cfg.carcass_vs_units == true and 8 or 0))
 
     if cfg["projectile"] ~= nil then
         local pid = projectile_id(cfg["projectile"])
@@ -1290,6 +1356,17 @@ fill_game_ranges = function()
     log(INFO, '[custom-projectiles] game ranges for profiles without a range: ' .. table.concat(done, ', '))
 end
 
+-- With no enemy near, the AI's mangonels pick the nearest enemy building within 68 tiles, whatever
+-- range they have (UpdateMangonel: push 68 / push edx / movsx edx, [eax + owner] / push ecx /
+-- push edx / mov ecx, buildings / call the search). Keep that search within their own range.
+local function limit_mangonel_buildings()
+    local tiles = unit_ranges[41]
+    if not tiles then return end
+    local site = locate('6A 44 52 0F BF 90 ? ? ? ? 51 52 B9 ? ? ? ? E8')
+    core.writeCode(site, {0x6A, math.max(1, math.min(127, math.floor(tiles)))})
+    log(INFO, '[custom-projectiles] AI mangonels pick buildings within ' .. math.floor(tiles) .. ' tiles')
+end
+
 namespace.apply = function(config)
     assert(not installed, '[custom-projectiles] settings cannot be changed during a running session; relaunch the game')
     local validated = configuration.validate(config)
@@ -1304,7 +1381,13 @@ namespace.apply = function(config)
             '[custom-projectiles] projectile_physics requires the framework afterInit callback')
     end
     local native_changes = next(validated.units) ~= nil or next(validated.decorations or {}) ~= nil
-    if native_changes then install(validated) end
+    if native_changes then
+        install(validated)
+        local ok, problem = pcall(limit_mangonel_buildings)
+        if not ok then
+            log(ERROR, '[custom-projectiles] AI mangonels keep the game\'s 68 tiles for buildings: ' .. tostring(problem))
+        end
+    end
     if #missing_ranges > 0 and hooks and hooks.registerHookCallback then
         hooks.registerHookCallback('afterInit', function()
             local ok, problem = pcall(fill_game_ranges)

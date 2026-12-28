@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.8.32
+
+- `stance_targets` and `carcass_vs_units` default to false for every unit; a projectile file
+  turns them on per profile. The game's cow order is looked up only when a profile uses
+  `carcass_vs_units`.
+
+## 1.8.31
+
+- `carcass_vs_units` (per unit profile): Default true for Catapult and Trebuchet, no effect on other units. True: an engine that chose a person or an animal as its target by itself throws a cow instead of stones while its owner has one. Each costs one cow from the owner's farms, as the game's own cow order does, and no stone. Siege engines, buildings and attack orders still get stones.
+
+## 1.8.29
+
+- An engine drops a unit it chose itself once that unit is out of range (two tiles of slack).
+  Before it kept shooting at the same unit across the whole map for as long as it lived.
+- A human's catapults and trebuchets put on stand ground also drop the unit or building they had
+  chosen themselves before. Orders given by the player stay.
+
+## 1.8.28
+
+- Catapults and trebuchets without stones stay at rest. With animation sync on they kept turning,
+  reloading and swinging at targets without throwing anything. Cow orders still work, and an AI's
+  empty engine still takes stone from its owner's stock.
+
+## 1.8.27
+
+- `stance_targets` (per unit profile, default true for Catapult and Trebuchet): a human
+  player's engine on stand ground shoots only what it is ordered to, on defensive picks enemy
+  units by itself, on aggressive enemy buildings (fortifications, then other buildings). In
+  1.8.26 catapults and trebuchets still picked units on stand ground, because
+  `hold_on_stand_ground` defaults to false.
+
 ## 1.8.26
 
 Brings in Monsterfish's local 1.8.24 and 1.8.25.

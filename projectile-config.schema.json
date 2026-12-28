@@ -835,6 +835,28 @@
             }
           ]
         },
+        "carcass_vs_units": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "Default false; only catapults and trebuchets use it. True: an engine that chose a person or an animal as its target by itself throws a cow instead of stones while its owner has one. Each costs one cow from the owner's farms, as the game's own cow order does, and no stone. Siege engines, buildings and attack orders still get stones."
+            },
+            {
+              "const": "native"
+            }
+          ]
+        },
+        "stance_targets": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "True: a human player's engine picks its own targets by its troop's stance - stand ground none (attack orders only), defensive enemy units, aggressive enemy buildings. Default false."
+            },
+            {
+              "const": "native"
+            }
+          ]
+        },
         "preload": {
           "anyOf": [
             {
@@ -1802,6 +1824,28 @@
             }
           ]
         },
+        "carcass_vs_units": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "Default false; only catapults and trebuchets use it. True: an engine that chose a person or an animal as its target by itself throws a cow instead of stones while its owner has one. Each costs one cow from the owner's farms, as the game's own cow order does, and no stone. Siege engines, buildings and attack orders still get stones."
+            },
+            {
+              "const": "native"
+            }
+          ]
+        },
+        "stance_targets": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "True: a human player's engine picks its own targets by its troop's stance - stand ground none (attack orders only), defensive enemy units, aggressive enemy buildings. Default false."
+            },
+            {
+              "const": "native"
+            }
+          ]
+        },
         "preload": {
           "anyOf": [
             {
@@ -2727,6 +2771,28 @@
             {
               "type": "boolean",
               "description": "True: a player's troop on stand ground picks no target by itself; attack orders still count. Default false."
+            },
+            {
+              "const": "native"
+            }
+          ]
+        },
+        "carcass_vs_units": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "Default false; only catapults and trebuchets use it. True: an engine that chose a person or an animal as its target by itself throws a cow instead of stones while its owner has one. Each costs one cow from the owner's farms, as the game's own cow order does, and no stone. Siege engines, buildings and attack orders still get stones."
+            },
+            {
+              "const": "native"
+            }
+          ]
+        },
+        "stance_targets": {
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "True: a human player's engine picks its own targets by its troop's stance - stand ground none (attack orders only), defensive enemy units, aggressive enemy buildings. Default false."
             },
             {
               "const": "native"
