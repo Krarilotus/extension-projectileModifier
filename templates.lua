@@ -746,6 +746,8 @@ ap_auto:
     add esp, 4
     test eax, eax
     jnz ap_pass
+    cmp dword [AIONLYT+edi*4], 0
+    jne ap_pass                  ; an AI-only profile leaves the player's units alone
     imul esi, ebx, 0x490
     add esi, UNITARRAY
     movsx eax, word [esi+0x2D8]
@@ -989,6 +991,8 @@ holdsFire:
     jae hf_no
     test dword [AUTOTARGETT+eax*4], 2
     jz hf_no
+    cmp dword [AIONLYT+eax*4], 0
+    jne hf_no
     push dword [esp+8]
     call ISAIOWNED
     add esp, 4
@@ -1730,6 +1734,9 @@ ca_return:
 -- In: edx profile, S_ID, S_MODE, S_PROJ.
 carcass_code = [[
 carcass:
+if FINDCOW = 0
+    ret
+end if
     pushad
     test dword [AUTOTARGETT+edx*4], 8
     jz cc_done
@@ -2105,6 +2112,7 @@ t_newunit:
     mov dword [WEAPONCYCLET+eax*4], 0
     mov dword [WEAPONTICKT+eax*4], 0
     mov dword [WEAPONPHASET+eax*4], 0
+    mov dword [AUTOORDER+eax*4], 0
     movzx ecx, word [edx+UNITARRAY+0xB6]
     shl ecx, 16
     movzx ebx, word [edx+UNITARRAY+0xB8]

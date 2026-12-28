@@ -861,9 +861,13 @@ local function install(config)
     -- The game's own cow order: the owner's cow count and "the owner's cow nearest to here".
     values.FINDCOW, values.COWSTOCK = 0, 0
     if has_carcass then
-        local cow_cost = locate('0F BF 90 ? ? ? ? 0F BF 80 ? ? ? ? 52 50 51 B9 ? ? ? ? E8 ? ? ? ? 3B C5 74 0D 69 C0 90 04 00 00 66 89 B0 ? ? ? ? 83 87 ? ? ? ? FF 8B 1D')
-        values.FINDCOW = (cow_cost + 27 + core.readInteger(cow_cost + 23)) & 0xFFFFFFFF
-        values.COWSTOCK = core.readInteger(cow_cost + 46)
+        local found, cow_cost = pcall(locate, '0F BF 90 ? ? ? ? 0F BF 80 ? ? ? ? 52 50 51 B9 ? ? ? ? E8 ? ? ? ? 3B C5 74 0D 69 C0 90 04 00 00 66 89 B0 ? ? ? ? 83 87 ? ? ? ? FF 8B 1D')
+        if found then
+            values.FINDCOW = (cow_cost + 27 + core.readInteger(cow_cost + 23)) & 0xFFFFFFFF
+            values.COWSTOCK = core.readInteger(cow_cost + 46)
+        else
+            log(ERROR, '[custom-projectiles] carcass_vs_units is off: ' .. tostring(cow_cost))
+        end
     end
     values.SOFTT = core.allocate(MAX_TYPES, true)
     for type_id, unit_name in ipairs(constants.unit_names) do
@@ -895,8 +899,15 @@ local function install(config)
     values.NATIVERELEASE = assemble_blob(cadence.release_code, values)
     values.NATIVETARGET = assemble_blob(cadence.target_code, values)
     -- "Take stones from the owner's stock" (owner, unit), called where a catapult runs out.
-    local take_call = locate('39 2D ? ? ? ? 0F 84 ? ? ? ? 8B 7C 24 10 57 B9 ? ? ? ? E8 ? ? ? ? 85 C0 0F 84 ? ? ? ? 53 57 E8') + 0x25
-    values.TAKESTONE = (take_call + 5 + core.readInteger(take_call + 1)) & 0xFFFFFFFF
+    values.TAKESTONE = 0
+    if config.units.Catapult or config.units.Trebuchet then
+        local found, take_call = pcall(locate, '39 2D ? ? ? ? 0F 84 ? ? ? ? 8B 7C 24 10 57 B9 ? ? ? ? E8 ? ? ? ? 85 C0 0F 84 ? ? ? ? 53 57 E8')
+        if found then
+            values.TAKESTONE = (take_call + 0x2A + core.readInteger(take_call + 0x26)) & 0xFFFFFFFF
+        else
+            log(ERROR, '[custom-projectiles] catapults and trebuchets without stones keep swinging: ' .. tostring(take_call))
+        end
+    end
     values.STONEREADY = assemble_blob(cadence.stone_code, values)
     values.NATIVEIDLE = assemble_blob(cadence.idle_code, values)
 
@@ -979,6 +990,9 @@ local function install(config)
         {'weapon-cycle', data_addr + OFF_WEAPONCYCLE, MAX_UNITS * 4, units=true},
         {'weapon-tick', data_addr + OFF_WEAPONTICK, MAX_UNITS * 4, units=true},
         {'weapon-phase', data_addr + OFF_WEAPONPHASE, MAX_UNITS * 4, units=true},
+        -- Buildings engines chose by themselves (shared with Improved Siegeengines); saves
+        -- before 1.8.32 have none.
+        {'auto-order', values.AUTOORDER, MAX_UNITS * 4, units=true, optional=true},
         {'entity-variant', data_addr + OFF_ENTITYVARIANT, 3000*4},
         {'entity-uid', data_addr + OFF_ENTITYUID, 3000*4},
         {'entity-type', data_addr + OFF_ENTITYTYPE, 3000*4},

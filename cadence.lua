@@ -289,6 +289,10 @@ nr_done:
 -- first tries to take stone from its owner's stock, as the game's own idle does, now and then.
 M.stone_code = [[
 stoneReady:
+if TAKESTONE = 0
+    mov eax, 1
+    ret
+end if
     push ebx
     mov ebx, [esp+8]
     imul ebx, ebx, 0x490
