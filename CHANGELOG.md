@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.32
+
+- `stance_targets` and `carcass_vs_units` default to false for every unit; a projectile file
+  turns them on per profile. The game's cow order is looked up only when a profile uses
+  `carcass_vs_units`.
+
 ## 1.8.31
 
 - `carcass_vs_units` (per unit profile): Default true for Catapult and Trebuchet, no effect on other units. True: an engine that chose a person or an animal as its target by itself throws a cow instead of stones while its owner has one. Each costs one cow from the owner's farms, as the game's own cow order does, and no stone. Siege engines, buildings and attack orders still get stones.

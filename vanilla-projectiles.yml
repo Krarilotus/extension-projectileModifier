@@ -27,10 +27,10 @@
 # Automatic attacks:
 #   auto_targeting: false        # Manual orders only; true permits automatic acquisition.
 #   hold_on_stand_ground: true   # A player's troop on stand ground fires only at ordered targets.
-#   stance_targets: false        # Default true for catapult/trebuchet: a player's engine picks
-#                                # by stance (stand ground none, defensive units, aggressive buildings).
-#   carcass_vs_units: false      # Default true for catapult/trebuchet: cows at people and animals it
-#                                # chose itself, while the owner has one.
+#   stance_targets: true         # A player's engine picks by stance (stand ground none,
+#                                # defensive units, aggressive buildings).
+#   carcass_vs_units: true       # Catapult/trebuchet: cows at people and animals it chose
+#                                # itself, while the owner has one.
 #   strict_range: true           # Exact automatic/manual target range; independent of reload.
 #                               # false restores old automatic/manual range behavior.
 #   interval: 100                # Optional fallback; 1..60000 ticks, not ms.

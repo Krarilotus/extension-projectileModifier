@@ -353,21 +353,7 @@ function M.validate(config)
 end
 
 
--- stance_targets: a human player's engine picks its own targets by its troop's stance - stand
--- ground none (orders only), defensive enemy units, aggressive enemy buildings. On by default
--- for catapults and trebuchets; a profile can set it either way.
-local STANCE_TARGETERS = { Catapult = true, Trebuchet = true }
-function M.stance_targets(name, profile)
-    if profile.stance_targets ~= nil then return profile.stance_targets == true end
-    return STANCE_TARGETERS[name] == true
-end
-
--- carcass_vs_units: an engine throws a cow, while its owner has one, at a person or an animal it
--- chose by itself. On by default for catapults and trebuchets; nothing happens for other units.
-function M.carcass_vs_units(name, profile)
-    if profile.carcass_vs_units ~= nil then return profile.carcass_vs_units == true end
-    return STANCE_TARGETERS[name] == true
-end
+-- Targets carcass_vs_units never throws a cow at.
 M.HARD_TARGETS = { Catapult = true, Trebuchet = true, Mangonel = true, ['Siege tent'] = true,
     ['Siege tower'] = true, ['Battering ram'] = true, ['Portable shield'] = true,
     ['Tower ballista'] = true, ['Fire ballista'] = true }

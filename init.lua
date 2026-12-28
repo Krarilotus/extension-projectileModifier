@@ -505,6 +505,7 @@ local function install(config)
     local has_ammo_rules = false
     local has_manual_range = false
     local has_hold = false
+    local has_carcass = false
     for name, cfg in pairs(config.units) do
         if configuration.any_profile(cfg, function(profile)
             return profile.threat_priority ~= nil
@@ -515,9 +516,12 @@ local function install(config)
             manual_only = true
         end
         if configuration.any_profile(cfg, function(profile)
-            return profile.hold_on_stand_ground == true or configuration.stance_targets(name, profile)
+            return profile.hold_on_stand_ground == true or profile.stance_targets == true
         end) then
             has_hold = true
+        end
+        if configuration.any_profile(cfg, function(profile) return profile.carcass_vs_units == true end) then
+            has_carcass = true
         end
         if configuration.any_profile(cfg, function(profile) return profile.ammo_by_target ~= nil end) then
             has_ammo_rules = true
@@ -855,9 +859,12 @@ local function install(config)
     values.SHOOTTARGETINRANGE = assemble_blob(templates.shoot_target_in_range_code, values)
     values.TARGETAMMO = has_ammo_rules and assemble_blob(templates.target_ammo_code, values) or 0
     -- The game's own cow order: the owner's cow count and "the owner's cow nearest to here".
-    local cow_cost = locate('0F BF 90 ? ? ? ? 0F BF 80 ? ? ? ? 52 50 51 B9 ? ? ? ? E8 ? ? ? ? 3B C5 74 0D 69 C0 90 04 00 00 66 89 B0 ? ? ? ? 83 87 ? ? ? ? FF 8B 1D')
-    values.FINDCOW = (cow_cost + 27 + core.readInteger(cow_cost + 23)) & 0xFFFFFFFF
-    values.COWSTOCK = core.readInteger(cow_cost + 46)
+    values.FINDCOW, values.COWSTOCK = 0, 0
+    if has_carcass then
+        local cow_cost = locate('0F BF 90 ? ? ? ? 0F BF 80 ? ? ? ? 52 50 51 B9 ? ? ? ? E8 ? ? ? ? 3B C5 74 0D 69 C0 90 04 00 00 66 89 B0 ? ? ? ? 83 87 ? ? ? ? FF 8B 1D')
+        values.FINDCOW = (cow_cost + 27 + core.readInteger(cow_cost + 23)) & 0xFFFFFFFF
+        values.COWSTOCK = core.readInteger(cow_cost + 46)
+    end
     values.SOFTT = core.allocate(MAX_TYPES, true)
     for type_id, unit_name in ipairs(constants.unit_names) do
         if not configuration.HARD_TARGETS[unit_name] then core.writeByte(values.SOFTT + type_id, 1) end
@@ -1109,10 +1116,9 @@ apply_unit = function(name, cfg, profile)
     -- bit 0: picks targets by itself; bit 1: not a human's troop on stand ground; bit 2: a
     -- human's troop picks by stance (defensive units, aggressive buildings); bit 3: cows against
     -- soft targets it chose itself
-    local by_stance = configuration.stance_targets(name, cfg)
     set_entry(OFF_AUTOTARGET, id, cfg.auto_targeting == false and 0
-        or (by_stance and 7 or cfg.hold_on_stand_ground == true and 3 or 1)
-            + (configuration.carcass_vs_units(name, cfg) and 8 or 0))
+        or (cfg.stance_targets == true and 7 or cfg.hold_on_stand_ground == true and 3 or 1)
+            + (cfg.carcass_vs_units == true and 8 or 0))
 
     if cfg["projectile"] ~= nil then
         local pid = projectile_id(cfg["projectile"])
