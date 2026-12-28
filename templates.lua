@@ -2389,7 +2389,13 @@ tickHook:
     cmp ecx, MAXPROFILES
     jae t_done
     cmp dword [INTERVALT+ecx*4], 0
-    je t_done
+    jne t_interval
+    ; no interval, but acquisition reads AUTOORDER for this slot (hold / stance)
+    test dword [AUTOTARGETT+ecx*4], 2
+    jz t_done
+    call RESETUNIT
+    jmp t_done
+t_interval:
     cmp word [edx+UNITARRAY+0x8C], 2
     jne t_done
     cmp dword [edx+UNITARRAY+0x3C8], 0
